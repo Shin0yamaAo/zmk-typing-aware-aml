@@ -1,0 +1,5 @@
+// SPDX-License-Identifier: MIT
+#include <input/typing-aware-aml.dtsi>
+&msc_input_listener { input-processors = <&typing_aware_aml>; };
+&mkp_input_listener { input-processors = <&typing_aware_aml>; };
+&mmv_input_listener { input-processors = <&typing_aware_aml>; };

@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+#include <stddef.h>
+
+enum kind { LETTER, ROW, PAD, DIRECTION };
+struct options {
+    uint32_t distance, span, delay, idle;
+    bool accept[4];
+    const uint32_t *extra;
+    size_t length;
+};
+
+enum phase { SEARCH, REQUEST, LEASE };
+struct tracker {
+    enum phase phase;
+    int64_t allow_at, end, origin;
+    int64_t sum[2];
+    unsigned held;
+    uint8_t stream;
+    bool collecting;
+};
+
+enum signal { DX, DY, SCROLL, BUTTON_PRESSED, BUTTON_RELEASED, TYPING, MATCH, DISOWN, SERVICE };
+struct sample {
+    enum signal what;
+    int32_t value;
+    uint8_t stream;
+    bool final;
+};
+enum action { NOTHING, ENABLE, DISABLE };
+
+enum action taa_advance(struct tracker *, const struct options *, struct sample, int64_t, bool);
+bool taa_qualifies(const struct options *, uint32_t, uint8_t);

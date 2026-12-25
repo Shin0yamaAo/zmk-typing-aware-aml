@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+/ {
+    typing_aware_aml: typing-detector {
+        #input-processor-cells = <0>;
+        compatible = "typing-aware,aml";
+        exit-keypad;
+        exit-arrows;
+        exit-alpha;
+        exit-number-row;
+    };
+};
