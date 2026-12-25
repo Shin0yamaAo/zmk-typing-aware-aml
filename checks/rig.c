@@ -20,6 +20,7 @@
 #define cfg_guard_ms 50
 #define cfg_window_ms 100
 #define cfg_exit_alpha 1
+#define cfg_exit_language 1
 #define cfg_exit_arrows 1
 #define cfg_exit_number_row 1
 #define cfg_exit_keypad 1
@@ -168,7 +169,7 @@ int main(void) {
     puts("PASS mouse override, synthetic same-code copy, held modifiers, higher layer keypad");
     for(unsigned u=0;u<256;u++) for(unsigned m=0;m<256;m++) {
         bool expected=(((u>=4&&u<=29)||(u>=79&&u<=82))&&!(m&0xdd)) ||
-          (((u>=30&&u<=39)||(u>=89&&u<=98))&&!m);
+          (((u>=30&&u<=39)||(u>=89&&u<=98)||(u>=144&&u<=148))&&!m);
         assert(taa_qualifies(&profile,0x70000+u,m)==expected);
         assert(taa_qualifies(&profile,(m<<24)|0x70000|u,0)==expected);
         assert(!taa_qualifies(&profile,0xc0000+u,m));
@@ -176,6 +177,31 @@ int main(void) {
     struct options alt={.extra=(uint32_t[]){0x70033,0x70038},.length=2};
     assert(taa_qualifies(&alt,0x70033,0)&&!taa_qualifies(&alt,0x70033,2)&&!taa_qualifies(&alt,0x70004,0));
     puts("PASS 65536 usage/modifier pairs each for held, encoded, consumer page and optional symbols");
+    for(unsigned code=0x70090;code<=0x70094;code++) {
+        struct options disabled=profile;
+        disabled.accept[LANGUAGE]=false;
+        disabled.extra=&code;
+        disabled.length=1;
+        assert(!taa_qualifies(&disabled,code,0));
+        layout[0][2]=(struct zmk_behavior_binding){code,"key"};
+        restart();enter();
+        struct zmk_behavior_binding nested=layout[0][2];
+        /* Indirect tap or macro with identical position and code, then a combo. */
+        __wrap_zmk_behavior_invoke_binding(&nested,(struct zmk_behavior_binding_event){2,0},true);
+        __wrap_zmk_behavior_invoke_binding(&nested,(struct zmk_behavior_binding_event){3,0},true);
+        explicit=2;send(2,true);explicit=0;
+        assert(visible);
+        written=0;reenter=true;
+        send(2,true);send(1,false);send(2,false);
+        assert(!visible && written==4 && output[0]==(int)code && output[1]==0x7000d &&
+               output[2]==-0x7000d && output[3]==-(int)code);
+        restart();manual(NULL);send(2,true);send(2,false);assert(visible && written==2);
+        restart();enter();
+        layout[2][2]=nested;
+        __wrap_zmk_behavior_invoke_binding(&layout[2][2],(struct zmk_behavior_binding_event){2,2},true);
+        assert(!visible && written==1 && output[0]==(int)code);
+    }
+    puts("PASS LANG1-5 direct, nested J, higher layer, manual, indirect exclusion, group before extras");
     restart();
     feed(INPUT_REL_HWHEEL,7,true);feed(100,1,true);feed(100,0,true);wake(NULL);assert(!visible);
     enter();

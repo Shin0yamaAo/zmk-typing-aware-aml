@@ -4,10 +4,10 @@
 #include <stdint.h>
 #include <stddef.h>
 
-enum kind { LETTER, ROW, PAD, DIRECTION };
+enum kind { LETTER, ROW, PAD, DIRECTION, LANGUAGE, KIND_COUNT };
 struct options {
     uint32_t distance, span, delay, idle;
-    bool accept[4];
+    bool accept[KIND_COUNT];
     const uint32_t *extra;
     size_t length;
 };

@@ -8,5 +8,6 @@
         exit-arrows;
         exit-alpha;
         exit-number-row;
+        exit-language;
     };
 };

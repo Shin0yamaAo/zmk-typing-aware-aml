@@ -12,6 +12,7 @@ properties:
   exit-keypad: {type: boolean}
   exit-alpha: {type: boolean}
   exit-number-row: {type: boolean}
+  exit-language: {type: boolean, description: Unmodified LANG1 through LANG5}
   exit-symbols:
     type: array
     description: Additional plain ZMK keyboard codes

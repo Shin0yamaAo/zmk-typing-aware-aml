@@ -26,7 +26,8 @@ static const struct options profile = {
     .span = OPT(window_ms), .distance = OPT(start_counts),
     .idle = OPT(timeout_ms), .delay = OPT(guard_ms),
     .accept = {[LETTER] = OPT(exit_alpha), [DIRECTION] = OPT(exit_arrows),
-               [ROW] = OPT(exit_number_row), [PAD] = OPT(exit_keypad)},
+               [ROW] = OPT(exit_number_row), [PAD] = OPT(exit_keypad),
+               [LANGUAGE] = OPT(exit_language)},
 #if DT_NODE_HAS_PROP(SENSOR_NODE, exit_symbols)
     .length = ARRAY_SIZE(additional), .extra = additional,
 #endif

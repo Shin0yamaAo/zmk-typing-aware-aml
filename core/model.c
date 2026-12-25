@@ -14,6 +14,7 @@ bool taa_qualifies(const struct options *o, uint32_t key, uint8_t physical) {
     if (mods != 0) return false;
     if (u >= 30 && u <= 39) return o->accept[ROW];
     if (u >= 89 && u <= 98) return o->accept[PAD];
+    if (u >= 0x90 && u <= 0x94) return o->accept[LANGUAGE]; /* LANG1 through LANG5 */
     for (size_t i = 0; i < o->length; ++i) {
         if ((uint16_t)o->extra[i] == u) return true;
     }

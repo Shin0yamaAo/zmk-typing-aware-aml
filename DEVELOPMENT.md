@@ -23,7 +23,11 @@ with sync on an axis. Use one pointer stream and one producer per button
 index (0 through 4). Buttons pause expiry. Wheel and button events can
 refresh a session but cannot start one.
 
-The preset opts into exit-alpha, exit-number-row, exit-keypad and exit-arrows.
+The preset opts into exit-alpha, exit-number-row, exit-keypad,
+exit-arrows and exit-language (unmodified LANG1 through LANG5).
+Remove the last group with `&typing_aware_aml { /delete-property/ exit-language; };`.
+Group settings take precedence over exit-symbols even when disabled.
+Layer-tap and mod-tap outputs lack the original slot identity and are excluded.
 Use /delete-property/ to drop a group. See checks/alternate.overlay for
 plain extra keyboard usages. Only letters and arrows accept Shift. Only
 direct &kp slots qualify. A mouse binding stays a mouse binding.

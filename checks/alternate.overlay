@@ -4,10 +4,11 @@
 &typing_aware_aml {
     /delete-property/ exit-keypad;
     /delete-property/ exit-alpha;
+    /delete-property/ exit-language;
     layer = <2>;
     guard-ms = <0>;
     timeout-ms = <9000>;
     window-ms = <75>;
     start-counts = <24>;
-    exit-symbols = <SEMI FSLH>;
+    exit-symbols = <SEMI FSLH LANG1>;
 };
