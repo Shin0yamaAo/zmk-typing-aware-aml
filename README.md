@@ -26,7 +26,7 @@ If you want to start typing with a key assigned to a mouse button, shortcut, or 
 
 One way is to press an arrow key before typing, since arrow keys exit AML by default. The arrow key still performs its normal action, so keep in mind that it may move your text cursor.
 
-If your keymap uses language-switching keys, `LANG1` through `LANG5` also exit AML by default when directly assigned with `&kp` and pressed without modifiers. For details and ways to change the exit keys, see [Customize which keys exit AML](#customize-which-keys-exit-aml).
+If your keymap uses language-switching keys, `LANG1` through `LANG5` also exit AML by default without modifiers, including tap actions that send these keycodes. For details and ways to change the exit keys, see [Customize which keys exit AML](#customize-which-keys-exit-aml).
 
 I recommend using the mouse layer for actions related to pointing, such as clicking and switching browser tabs. Consider which keys you also need for typing.
 
@@ -62,7 +62,7 @@ Match the indentation of the other entries under `projects:`.
 ```yaml
 - name: zmk-typing-aware-aml
   url: https://github.com/Shin0yamaAo/zmk-typing-aware-aml
-  revision: 8af1c2053468504d042f4271d6c467128c12a055
+  revision: 5ce95e429364085b8141a92f2daac8ca78ed27b7
 ```
 
 This example uses the exact module revision tested in builds and simulations.
@@ -159,6 +159,7 @@ The included preset (`typing-aware-aml.dtsi`) uses these defaults.
 | `exit-keypad` | Enabled | Exit on numeric keypad keys (0–9, without modifiers). |
 | `exit-arrows` | Enabled | Exit on arrow keys (up, down, left, right, with or without Shift). |
 | `exit-language` | Enabled | Exit on language keys (LANG1–LANG5, without modifiers). |
+| `exit-language-indirect` | Enabled | Exit on LANG1–LANG5 sent through tap actions, macros, and similar behaviors. |
 | `exit-symbols` | Not set | Add individual exit keys such as `/` or `-`. |
 
 For more details, see [Customize which keys exit AML](#customize-which-keys-exit-aml).
@@ -246,6 +247,9 @@ You can disable other groups the same way.
 | Numeric keypad keys | `/delete-property/ exit-keypad;` |
 | Arrow keys | `/delete-property/ exit-arrows;` |
 | Language keys | `/delete-property/ exit-language;` |
+| Indirect language key input | `/delete-property/ exit-language-indirect;` |
+
+Disabling `exit-language` excludes both directly assigned language keys and LANG input from tap actions, macros, and similar behaviors. Disabling only `exit-language-indirect` keeps directly assigned LANG keys as exit keys.
 
 To enable a group again, remove its `/delete-property/` line.
 
@@ -270,7 +274,9 @@ See ZMK's official [List of Keycodes](https://zmk.dev/docs/keymaps/list-of-keyco
 #### Language keys
 
 Directly assigned language keys, such as `&kp LANG1` and `&kp LANG2`, exit AML by default. The group covers LANG1–LANG5 without modifiers. LANG6–LANG9 and the INT keycodes are not included in the default language group.  
-Hold-tap bindings such as `&lt 3 LANG1` and `&mt LCTRL LANG2` do not exit AML, even if their tap action emits the same keycode.
+With hold-tap bindings such as `&lt 3 LANG1` and `&mt LCTRL LANG2`, tapping also exits AML if it sends LANG1–LANG5. LANG input from macros, combos, and similar behaviors that use the standard ZMK key behavior (`&kp`) is also included.
+
+If you do not want indirect LANG input to exit AML, disable `exit-language-indirect`. For macros, the exit decision is made when LANG is actually sent.
 
 #### Combine settings
 
@@ -300,19 +306,21 @@ After making changes, rebuild and flash your firmware.
 
 #### Notes on exit keys
 
-The module checks the keycode and any modifiers when a key binding resolves directly to `&kp`.  
+The module checks the keycode and any modifiers when a key binding resolves directly to `&kp`, or when supported indirect LANG input is enabled.  
 A transparent binding (`&trans`) works too, as long as it ultimately resolves to `&kp` with a keycode configured to exit AML.
 
 Even a key configured to exit AML will not do so in these cases:
 
 - Combinations with Ctrl, Alt, or GUI (Windows/Command).
 - Shift + number keys, Shift + symbol keys, or Shift + language keys.
-- Key output from macros or combos.
-- Key output from hold-tap behaviors (such as mod-tap or layer-tap).
+- Key output from macros or combos (except LANG1–LANG5 when `exit-language-indirect` is enabled).
+- Key output from hold-tap behaviors (such as mod-tap or layer-tap), with the same exception.
+
+However, in special configurations such as Lazy Sticky Key, modifiers can be applied after the exit check, so modified LANG input may still exit AML.
 
 For example, Ctrl+A (Select All) won't exit AML. This helps prevent keyboard shortcuts from unintentionally deactivating the mouse layer.  
 Use unmodified keyboard keycodes for `exit-symbols`. Keycodes that include a modifier, such as `LS(N1)`, and consumer controls such as volume keys are not supported.  
-The group settings for letters, the number row, the numeric keypad, arrows, and language keys (LANG1–LANG5) take precedence. For example, disabling `exit-alpha` and adding `A` to `exit-symbols` won't re-enable A individually.  
+To keep configuration simple, letters, the number row, the numeric keypad, arrows, and language keys (LANG1–LANG5) can be enabled or disabled as groups. Individual keys within these groups cannot be configured separately. For example, disabling `exit-alpha` and adding `A` to `exit-symbols` won't re-enable A individually.  
 Because the module uses HID keycodes to determine whether to exit AML, the decision does not depend on the keyboard layout selected in the OS or the state of Num Lock.  
 The module only deactivates mouse layers that it activated automatically. If you hold the mouse layer manually (for example, with `&mo`), typing will not deactivate that layer.
 
@@ -369,7 +377,8 @@ If the module doesn't work as expected, check the following:
 - Have you accidentally overwritten other input processors, such as coordinate transforms or sensitivity scaling?
 - Does `layer` specify an existing non-zero layer, and are `start-counts`, `window-ms`, and `timeout-ms` positive integers?
 - Do mouse button and wheel events reach the module through their appropriate input paths?
-- Does the key used to exit AML resolve directly to `&kp` while the mouse layer is active?
+- Does the key used to exit AML resolve directly to `&kp` while the mouse layer is active (except for indirect LANG input)?
+- If you use language keys through tap actions or macros, are both `exit-language` and `exit-language-indirect` enabled?
 - If a keypress does not extend the timeout, is the action assigned directly to the mouse layer, and is `extend-on-mouse-layer-key` enabled?
 
 If you use a custom sensor or input processing setup, also see [Development notes](DEVELOPMENT.md).  
@@ -392,14 +401,16 @@ Here is what has been tested so far.
 | Environment | Testing |
 | --- | --- |
 | Stock [ZMK v0.3.0](https://github.com/zmkfirmware/zmk/tree/edf5c0814fd3ea202e43aad2d68fd32e882a518c) (`edf5c08`) | Built for the left half of a Corne (`corne_left`, `nice_nano_v2`) and a standalone Reviung41 (`reviung41`, `nice_nano_v2`). Input handling was simulated on the host. No physical hardware testing on stock ZMK. |
-| [ZEN](https://github.com/E24-GH/zen-keyboard) right half (PMW3610, central) with [E24-GH/zmk v0.3-zen](https://github.com/E24-GH/zmk/tree/30849c7b14982f376210afe6b02a539008591fbf) (`30849c7`) | Tested `d57b156` and `8af1c20` on hardware with ZEN-specific integration code and no changes to the module itself. See below for the checks performed on each revision. |
+| [ZEN](https://github.com/E24-GH/zen-keyboard) right half (PMW3610, central) with [E24-GH/zmk v0.3-zen](https://github.com/E24-GH/zmk/tree/30849c7b14982f376210afe6b02a539008591fbf) (`30849c7`) | Tested `d57b156`, `8af1c20`, and the revision supporting indirect LANG input (`5ce95e4`) on hardware with ZEN-specific integration code and no changes to the module itself. See below for the checks performed on each revision. |
 | Other keyboards or ZMK versions | Not tested. |
 
 On ZEN with the earlier revision (`d57b156`), I verified exit behavior for letters, numbers, and arrow keys, the 30-second timeout, keeping the layer active while dragging, and Bluetooth reconnection. Tab switching, custom vertical and horizontal scroll bindings, 3× pointer speed, and the special exit handling for tap actions on Japanese language-switching keys (kana/eisu) are implemented on the ZEN side.
 
-On ZEN with this revision (`8af1c20`), I verified two things on hardware. Switching browser tabs extended the timeout, and after about 30 seconds of inactivity following the last tab switch, AML deactivated and normal typing resumed.
+On ZEN with the revision supporting timeout extension on mouse-layer keypresses (`8af1c20`), I verified two things on hardware. Switching browser tabs extended the timeout, and after about 30 seconds of inactivity following the last tab switch, AML deactivated and normal typing resumed.
 
 The module's handling of directly assigned `LANG1` through `LANG5` as exit keys, introduced in `b1b9c68`, has been checked with builds and simulations only. I have not verified it on hardware.
+
+The revision supporting indirect LANG input (`5ce95e4`) was built in four stock ZMK configurations and for the ZEN right half with the option enabled and disabled. Host simulations were also performed. With the ZEN-specific tap exit handling removed, I verified on hardware that tapping a LANG key exits AML when `exit-language-indirect` is enabled, but does not exit AML when it is disabled.
 
 This module relies on internal ZMK functions and may not work correctly with other ZMK versions.  
 It assumes input is processed in a thread context. Avoid combining this module with other modules that wrap the same internal ZMK functions. Do not enable link-time optimization (LTO) or change key bindings while keys are held.
