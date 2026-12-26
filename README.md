@@ -10,6 +10,8 @@ Typing-Aware AML is a ZMK module that helps reduce accidental clicks when using 
 When AML activates the mouse layer, pressing a key configured to exit AML (an exit key) deactivates the layer.  
 You don't have to wait for the AML timeout or press a layer-switching key. You can type the first character immediately, as long as you start with an exit key.
 
+Since you can exit AML by pressing an exit key while typing, the default timeout is intentionally set to 30 seconds so you can continue using your pointing device comfortably.
+
 However, **keys assigned to mouse buttons still act as mouse buttons.**
 
 For example, suppose J, K, and L are assigned to the left, middle, and right mouse buttons on your mouse layer. Assuming the clicks don't change the active text field or move the text cursor:
