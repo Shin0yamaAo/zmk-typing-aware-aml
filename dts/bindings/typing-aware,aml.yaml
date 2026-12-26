@@ -13,6 +13,7 @@ properties:
   exit-alpha: {type: boolean}
   exit-number-row: {type: boolean}
   exit-language: {type: boolean, description: Unmodified LANG1 through LANG5}
+  extend-on-mouse-layer-key: {type: boolean, description: Renew the active automatic layer on accepted direct presses}
   exit-symbols:
     type: array
     description: Additional plain ZMK keyboard codes

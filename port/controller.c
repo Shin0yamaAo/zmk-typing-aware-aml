@@ -6,6 +6,7 @@
 #include <zmk/matrix.h>
 #include <zmk/behavior.h>
 #include "wiring.h"
+#include "taa_activity.h"
 
 #define TARGET OPT(layer)
 BUILD_ASSERT(TARGET > 0 && TARGET < ZMK_KEYMAP_LAYERS_LEN, "AML layer must exist above zero");
@@ -34,12 +35,46 @@ static const struct options profile = {
 };
 
 static struct tracker session;
+static uint64_t lease_id;
 static K_MUTEX_DEFINE(taa_serial);
 static void wake(struct k_work *unused) { taa_consume((struct sample){.what = SERVICE}); }
 static K_WORK_DELAYABLE_DEFINE(taa_alarm_work, wake);
 
 extern __typeof__(zmk_keymap_layer_activate) __real_zmk_keymap_layer_activate;
 extern __typeof__(zmk_behavior_invoke_binding) __real_zmk_behavior_invoke_binding;
+
+static void schedule_expiry(void) {
+    if (!session.held) {
+        k_work_reschedule(&taa_alarm_work, K_MSEC(MAX(session.end - k_uptime_get(), 0)));
+    }
+}
+
+/* Do not hold taa_serial across a behavior. Its callbacks may end this
+ * lease, start a different one or advance the deadline independently. */
+struct taa_press taa_begin_press(unsigned layer) {
+    struct taa_press press = {0};
+    if (!OPT(extend_on_mouse_layer_key) || layer != TARGET) return press;
+    k_mutex_lock(&taa_serial, K_FOREVER);
+    if (session.phase == LEASE && zmk_keymap_layer_active(TARGET)) {
+        press.lease = lease_id;
+        press.at = k_uptime_get();
+    }
+    k_mutex_unlock(&taa_serial);
+    return press;
+}
+
+void taa_accept_press(struct taa_press press) {
+    if (!OPT(extend_on_mouse_layer_key) || !press.lease) return;
+    k_mutex_lock(&taa_serial, K_FOREVER);
+    if (session.phase == LEASE && lease_id == press.lease && zmk_keymap_layer_active(TARGET)) {
+        int64_t deadline = press.at + profile.idle;
+        if (deadline > session.end) {
+            session.end = deadline;
+            schedule_expiry();
+        }
+    }
+    k_mutex_unlock(&taa_serial);
+}
 
 void taa_consume(struct sample input) {
     k_mutex_lock(&taa_serial, K_FOREVER);
@@ -48,14 +83,15 @@ void taa_consume(struct sample input) {
     /* A callback can send another event while the layer changes. Schedule
        from the state left by that callback, never from an earlier snapshot. */
     if (command == ENABLE) {
+        ++lease_id;
         __real_zmk_keymap_layer_activate(TARGET);
     } else if (command == DISABLE) {
         zmk_keymap_layer_deactivate(TARGET);
     }
     if (session.phase == REQUEST) {
         k_work_reschedule(&taa_alarm_work, K_NO_WAIT);
-    } else if (session.phase == LEASE && !session.held) {
-        k_work_reschedule(&taa_alarm_work, K_MSEC(MAX(session.end - k_uptime_get(), 0)));
+    } else if (session.phase == LEASE) {
+        schedule_expiry();
     }
     k_mutex_unlock(&taa_serial);
 }
@@ -83,11 +119,12 @@ ZMK_SUBSCRIPTION(typing_watch, zmk_keycode_state_changed);
 
 int __wrap_zmk_behavior_invoke_binding(const struct zmk_behavior_binding *slot,
                                        struct zmk_behavior_binding_event source, bool down) {
-    if (down && slot && (unsigned)source.layer < ZMK_KEYMAP_LAYERS_LEN &&
-        source.position < ZMK_KEYMAP_LEN && source.position <= UINT8_MAX) {
-        const void *live = zmk_keymap_get_layer_binding_at_idx(source.layer, source.position);
-        if (live == slot && slot->behavior_dev &&
-            zmk_behavior_get_binding(slot->behavior_dev) == DEVICE_DT_GET(DT_NODELABEL(kp))) {
+    struct taa_press press = {0};
+    if (down && slot && slot->behavior_dev && (unsigned)source.layer < ZMK_KEYMAP_LAYERS_LEN &&
+        source.position < ZMK_KEYMAP_LEN && source.position <= UINT8_MAX &&
+        slot == zmk_keymap_get_layer_binding_at_idx(source.layer, source.position)) {
+        const struct device *dev = zmk_behavior_get_binding(slot->behavior_dev);
+        if (dev == DEVICE_DT_GET(DT_NODELABEL(kp))) {
             uint8_t mods = zmk_hid_get_keyboard_report()->body.modifiers;
             mods |= zmk_hid_get_explicit_mods();
             struct zmk_behavior_binding first = *slot;
@@ -96,6 +133,12 @@ int __wrap_zmk_behavior_invoke_binding(const struct zmk_behavior_binding *slot,
                 return __real_zmk_behavior_invoke_binding(&first, source, true);
             }
         }
+        /* Standard &none consumes the press with success but performs no action. */
+        if (dev && dev != DEVICE_DT_GET_OR_NULL(DT_NODELABEL(none))) {
+            press = taa_begin_press(source.layer);
+        }
     }
-    return __real_zmk_behavior_invoke_binding(slot, source, down);
+    int result = __real_zmk_behavior_invoke_binding(slot, source, down);
+    if (result == 0 && press.lease) taa_accept_press(press);
+    return result;
 }

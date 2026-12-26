@@ -5,6 +5,7 @@
     /delete-property/ exit-keypad;
     /delete-property/ exit-alpha;
     /delete-property/ exit-language;
+    /delete-property/ extend-on-mouse-layer-key;
     layer = <2>;
     guard-ms = <0>;
     timeout-ms = <9000>;

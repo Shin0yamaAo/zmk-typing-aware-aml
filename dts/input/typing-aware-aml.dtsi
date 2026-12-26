@@ -9,5 +9,6 @@
         exit-alpha;
         exit-number-row;
         exit-language;
+        extend-on-mouse-layer-key;
     };
 };

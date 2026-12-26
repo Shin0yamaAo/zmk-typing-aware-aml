@@ -14,6 +14,9 @@
 #define BUILD_ASSERT _Static_assert
 #define ZMK_KEYMAP_LEN 3
 #define ZMK_KEYMAP_LAYERS_LEN 3
+#ifndef cfg_extend_on_mouse_layer_key
+#define cfg_extend_on_mouse_layer_key 1
+#endif
 #define cfg_layer 1
 #define cfg_start_counts 48
 #define cfg_timeout_ms 30000
@@ -39,10 +42,11 @@
 #define ZMK_EV_EVENT_BUBBLE 0
 #define ZMK_INPUT_PROC_CONTINUE 0
 #define DEVICE_DT_DEFINE(...)
+#define DEVICE_DT_GET_OR_NULL(...) (&none_driver)
 #define DEVICE_DT_GET(...) (&key_driver)
 enum { INPUT_EV_REL, INPUT_EV_KEY, INPUT_REL_X, INPUT_REL_Y, INPUT_REL_WHEEL,
        INPUT_REL_HWHEEL, INPUT_BTN_0=100, INPUT_BTN_4=104 };
-struct device { int unused; } key_driver;
+struct device { int unused; } key_driver, none_driver, other_driver;
 struct input_event { int type, code, value, sync; };
 struct zmk_input_processor_state { uint8_t input_device_index; };
 struct zmk_input_processor_driver_api { int (*handle_event)(); };
@@ -62,7 +66,7 @@ static uint8_t explicit;
 static struct {struct {uint8_t modifiers;} body;} report;
 #define zmk_hid_get_keyboard_report() (&report)
 #define zmk_hid_get_explicit_mods() explicit
-#define zmk_behavior_get_binding(n) (!strcmp(n,"key") ? &key_driver : NULL)
+#define zmk_behavior_get_binding(n) (!strcmp(n,"key") ? &key_driver : !strcmp(n,"none") ? &none_driver : &other_driver)
 #define zmk_keymap_get_layer_binding_at_idx(l,p) (&layout[l][p])
 static bool zmk_keymap_layer_active(uint8_t id){return visible;}
 int zmk_keymap_layer_activate(uint8_t);
@@ -72,16 +76,18 @@ int zmk_behavior_invoke_binding(const struct zmk_behavior_binding *,
 #include "../port/listener.c"
 #include "../port/controller.c"
 
-static int output[16], written;
+static int output[16], written, result, nested;
+static void during_call(void);
 static void send(unsigned position,bool down);
 int __real_zmk_behavior_invoke_binding(const struct zmk_behavior_binding *b,
                                       struct zmk_behavior_binding_event pos, bool down) {
     output[written++] = (down ? 1 : -1) * (int)b->param1;
+    if (nested) during_call();
     if (down && reenter) {
         reenter = false;
         send(1,true);
     }
-    return 0;
+    return result;
 }
 int __real_zmk_keymap_layer_activate(uint8_t id) {
     visible = true;
@@ -118,7 +124,119 @@ static void *manual(void *unused) {
     __wrap_zmk_keymap_layer_activate(1);
     return NULL;
 }
+static int dispatch_at(unsigned layer, bool down) {
+    return __wrap_zmk_behavior_invoke_binding(&layout[layer][2],
+        (struct zmk_behavior_binding_event){2,layer},down);
+}
+
+static void *timer_thread(void *unused) {
+    wake(NULL);
+    return NULL;
+}
+
+static void during_call(void) {
+    int action = nested;
+    nested = 0;
+    /* The lock must not span arbitrary behavior execution. A second
+     * thread must be able to take ownership even if the caller waits. */
+    if (action == 1) {
+        pthread_t th;
+        assert(!pthread_create(&th,NULL,manual,NULL));
+        pthread_join(th,NULL);
+    } else if (action == 2) {
+        clock_ms=session.end;
+        pthread_t th;
+        assert(!pthread_create(&th,NULL,timer_thread,NULL));
+        pthread_join(th,NULL);
+        assert(!visible);
+    } else if (action == 3) {
+        zmk_keymap_layer_deactivate(1);
+        ++clock_ms;
+        enter();
+        ++clock_ms;
+    } else if (action == 4) {
+        clock_ms+=8;
+        feed(INPUT_REL_Y,1,true);
+    } else if (action == 5) {
+        clock_ms+=9;
+        struct zmk_behavior_binding inner={0x70004,"key"};
+        __wrap_zmk_behavior_invoke_binding(&inner,(struct zmk_behavior_binding_event){2,1},true);
+        guard_event(&(zmk_event_t){.key=&(struct zmk_keycode_state_changed){true}});
+    } else if (action == 6) {
+        zmk_keymap_layer_deactivate(1);
+    }
+}
+
+static void test_activity(void) {
+    const bool enabled=cfg_extend_on_mouse_layer_key;
+    const struct zmk_behavior_binding shortcut={0x107002b,"key"};
+    const struct zmk_behavior_binding actions[]={
+        shortcut,{0xc0224,"key"},{0xc0225,"key"},{11,"macro"},{12,"hold-tap"},{1,"button"}
+    };
+    for(unsigned i=0;i<sizeof actions/sizeof *actions;i++) {
+        layout[1][2]=actions[i];
+        restart();enter();
+        int64_t end=session.end;
+        clock_ms=end-1;
+        assert(dispatch_at(1,true)==0 && written==1);
+        assert(session.end==(enabled?clock_ms+30000:end) && due==session.end);
+        ++clock_ms;wake(NULL);assert(visible==enabled);
+        assert(!dispatch_at(1,false) && written==2 && output[0]==-output[1]);
+        if(enabled) {
+            assert(session.end==end+29999);
+            clock_ms=session.end;wake(NULL);assert(!visible);
+        }
+    }
+    puts("PASS Ctrl+Tab, back/forward, macro, hold-tap, button at deadline-1, release, stale work");
+    layout[0][2]=layout[1][2]=layout[2][2]=shortcut;
+    restart();enter();int64_t end=session.end;clock_ms+=700;
+    assert(!dispatch_at(0,true)&&!dispatch_at(2,true)&&!dispatch_at(1,false));
+    struct zmk_behavior_binding copy=shortcut;
+    __wrap_zmk_behavior_invoke_binding(&copy,(struct zmk_behavior_binding_event){2,1},true);
+    __wrap_zmk_behavior_invoke_binding(&copy,(struct zmk_behavior_binding_event){99,1},true);
+    layout[1][2].behavior_dev="none";assert(!dispatch_at(1,true));
+    layout[1][2].behavior_dev="trans";result=1;assert(dispatch_at(1,true)==1);
+    layout[1][2].behavior_dev="custom";result=2;assert(dispatch_at(1,true)==2);
+    result=-5;assert(dispatch_at(1,true)==-5);
+    result=0;assert(session.end==end && written==9);
+    puts("PASS lower/upper layers, release, copies/combo, none, trans, custom fall-through, error and return counts");
+    restart();dispatch_at(1,true);assert(session.phase==SEARCH&&!visible&&!session.end);
+    feed(INPUT_REL_X,48,true);end=session.end;++clock_ms;dispatch_at(1,true);
+    assert(session.phase==REQUEST && session.end==end && !visible);
+    restart();manual(NULL);dispatch_at(1,true);assert(visible && !session.end);
+    restart();enter();visible=false;++clock_ms;dispatch_at(1,true);assert(session.end==30100);
+    for(int i=1;i<=6;i++) {
+        restart();enter();clock_ms+=150;
+        layout[1][2].behavior_dev="macro";nested=i;
+        dispatch_at(1,true);
+        if(i==1)assert(visible && session.phase==SEARCH && !session.end);
+        if(i==2||i==6)assert(!visible && session.phase==SEARCH && !session.end);
+        if(i==3)assert(visible && session.end==clock_ms-1+30000);
+        if(i==4)assert(visible && session.end==clock_ms+30000);
+        if(i==5)assert(visible && written==2 && session.end==(enabled?30250:30100));
+    }
+    puts("PASS SEARCH/REQUEST/manual/inactive, concurrent takeover, expiry, new lease, nested motion/macro and external off");
+    restart();enter();clock_ms+=300;feed(100,1,true);clock_ms+=10;dispatch_at(1,true);
+    clock_ms+=50000;wake(NULL);assert(visible);feed(100,0,true);assert(due==clock_ms+30000);
+    layout[1][2]=(struct zmk_behavior_binding){0x70004,"key"};
+    explicit=1;clock_ms+=500;dispatch_at(1,true);assert(visible && session.end==clock_ms+30000-(enabled?0:500));
+    explicit=0;dispatch_at(1,true);assert(!visible && written==3 && output[2]==0x70004);
+    restart();enter();layout[1][2].param1=0x70090;dispatch_at(1,true);
+    assert(!visible && written==1 && output[0]==0x70090);
+    /* Make the obsolete token's deadline later than a fresh lease to
+     * independently exercise the generation check, even with max(). */
+    restart();enter();
+    struct taa_press stale=taa_begin_press(1);
+    zmk_keymap_layer_deactivate(1);++clock_ms;enter();
+    stale.at=clock_ms+123;
+    end=session.end;taa_accept_press(stale);
+    assert(session.end==end && due==end);
+    layout[1][2]=(struct zmk_behavior_binding){0};
+    puts(enabled?"PASS extension ON, drag and exit priority":"PASS extension OFF, drag and exit priority");
+}
+
 int main(void) {
+    test_activity();
     for(int x=-50;x<=50;x++) for(int y=-50;y<=50;y++) {
         restart();
         feed(INPUT_REL_Y,y,false);
