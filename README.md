@@ -12,7 +12,9 @@ You don't have to wait for the AML timeout or press a layer-switching key. You c
 
 Since you can exit AML by pressing an exit key while typing, the default timeout is intentionally set to 30 seconds so you can continue using your pointing device comfortably.
 
-However, **keys assigned to mouse buttons still act as mouse buttons.**
+By default, pressing a key for a shortcut or macro assigned directly to the mouse layer also extends the timeout.
+
+However, **while AML is active, keys assigned to mouse buttons, shortcuts, or macros on the mouse layer perform those actions instead of typing their usual characters.**
 
 For example, suppose J, K, and L are assigned to the left, middle, and right mouse buttons on your mouse layer. Assuming the clicks don't change the active text field or move the text cursor:
 
@@ -20,11 +22,19 @@ For example, suppose J, K, and L are assigned to the left, middle, and right mou
 - `keyboard`: K triggers a middle click. The following E exits AML, and `eyboard` is typed.
 - `jump`: J triggers a left click. The following U exits AML, and `ump` is typed.
 
-If you want to start typing with a key that is assigned to a mouse button, you need to exit AML first.
+If you want to start typing with a key assigned to a mouse button, shortcut, or macro, you need to exit AML first.
 
 One way is to press an arrow key before typing, since arrow keys exit AML by default. The arrow key still performs its normal action, so keep in mind that it may move your text cursor.
 
 If your keymap uses language-switching keys, `LANG1` through `LANG5` also exit AML by default when directly assigned with `&kp` and pressed without modifiers. For details and ways to change the exit keys, see [Customize which keys exit AML](#customize-which-keys-exit-aml).
+
+I recommend using the mouse layer for actions related to pointing, such as clicking and switching browser tabs. Consider which keys you also need for typing.
+
+> **How I set up my keymap**
+>
+> To keep as many letter keys available for typing as possible, I use just J, K, and L for clicks, vertical and horizontal scrolling, and faster pointer movement. My keymap uses combinations of simultaneous presses and holds.
+>
+> I use the comma/less-than key (`,` / `<`) and the period/greater-than key (`.` / `>`) to switch browser tabs. I also use punctuation keys for the Close shortcut and for opening File Explorer on Windows. These are my own keymap choices, not built-in bindings.
 
 ## Getting started
 
@@ -52,7 +62,7 @@ Match the indentation of the other entries under `projects:`.
 ```yaml
 - name: zmk-typing-aware-aml
   url: https://github.com/Shin0yamaAo/zmk-typing-aware-aml
-  revision: b1b9c68a28e7ef5a5e13a550d3197a8908182d21
+  revision: 8af1c2053468504d042f4271d6c467128c12a055
 ```
 
 This example uses the exact module revision tested in builds and simulations.
@@ -141,8 +151,9 @@ The included preset (`typing-aware-aml.dtsi`) uses these defaults.
 | `layer` | 1 | The mouse layer activated by AML. |
 | `start-counts` | 48 | AML activation sensitivity. Lower values make it easier to activate; higher values make it harder. |
 | `window-ms` | 100 (0.1 seconds) | The time window for measuring movement to determine whether to activate AML. |
-| `timeout-ms` | 30000 (30 seconds) | How long AML stays active after the last detected mouse action. An exit key deactivates AML immediately. |
+| `timeout-ms` | 30000 (30 seconds) | How long AML stays active after the last action that extends the timeout. An exit key deactivates AML immediately. |
 | `guard-ms` | 50 (0.05 seconds) | Briefly prevents new AML activation after a keypress. Set to 0 to disable this guard. |
+| `extend-on-mouse-layer-key` | Enabled | Extend the timeout on keypresses assigned directly to the mouse layer. |
 | `exit-alpha` | Enabled | Exit on letter keys (A–Z, with or without Shift). |
 | `exit-number-row` | Enabled | Exit on the number row (0–9, without modifiers). |
 | `exit-keypad` | Enabled | Exit on numeric keypad keys (0–9, without modifiers). |
@@ -155,9 +166,14 @@ For more details, see [Customize which keys exit AML](#customize-which-keys-exit
 ### During mouse use
 
 While AML is active, pointer movement, scrolling, and mouse button activity extend the timeout (scrolling or clicking alone cannot activate AML).  
+
+By default, when AML activates the mouse layer automatically, each accepted press of a key assigned directly to that layer restarts the timer from the time of the press. This includes shortcuts and macros. For example, you can keep AML active just by switching browser tabs or using Back and Forward.
+
+Each press counts once. Holding the key or sending multiple keystrokes within a macro does not repeatedly extend the timeout. Actions assigned to other layers, including those inherited through `&trans`, and `&none` (a key that does nothing) do not count toward this extension. Exit keys take priority and deactivate AML.
+
 The inactivity timer is paused while any mouse button is held. A new countdown begins when the last mouse button is released. An exit key can still deactivate the mouse layer during a drag.
 
-These features require the relevant [scroll and mouse button input paths to be configured](#using-aml-with-other-input-processors).
+To extend the timeout by scrolling or clicking, [configure the corresponding input paths](#using-aml-with-other-input-processors).
 
 ## Adjusting the settings
 
@@ -192,6 +208,18 @@ For example, to make AML a little harder to activate and change the timeout to 1
 
 Settings you leave unspecified keep their default values. It's a good idea to try this without changing `window-ms` or `guard-ms` at first.  
 If these two settings aren't enough, or if you want to change which keys exit AML, try the other options below.
+
+### Disable timeout extensions from mouse layer keys
+
+To extend the timeout only through pointer movement, scrolling, or mouse button activity, use the following setting.
+
+```dts
+&typing_aware_aml {
+    /delete-property/ extend-on-mouse-layer-key;
+};
+```
+
+This setting leaves the activation and exit conditions unchanged.
 
 ### Customize which keys exit AML
 
@@ -342,6 +370,7 @@ If the module doesn't work as expected, check the following:
 - Does `layer` specify an existing non-zero layer, and are `start-counts`, `window-ms`, and `timeout-ms` positive integers?
 - Do mouse button and wheel events reach the module through their appropriate input paths?
 - Does the key used to exit AML resolve directly to `&kp` while the mouse layer is active?
+- If a keypress does not extend the timeout, is the action assigned directly to the mouse layer, and is `extend-on-mouse-layer-key` enabled?
 
 If you use a custom sensor or input processing setup, also see [Development notes](DEVELOPMENT.md).  
 For general help with ZMK configuration, building, and flashing, see ZMK's official [Troubleshooting](https://zmk.dev/docs/troubleshooting) guide.
@@ -362,12 +391,16 @@ Here is what has been tested so far.
 
 | Environment | Testing |
 | --- | --- |
-| Stock [ZMK v0.3.0](https://github.com/zmkfirmware/zmk/tree/edf5c0814fd3ea202e43aad2d68fd32e882a518c) (`edf5c08`) | Built for the left half of a Corne (`corne_left`, `nice_nano_v2`), with host-side simulation of input handling. No physical hardware testing on stock ZMK. |
-| [ZEN](https://github.com/E24-GH/zen-keyboard) right half (PMW3610, central) with [E24-GH/zmk v0.3-zen](https://github.com/E24-GH/zmk/tree/30849c7b14982f376210afe6b02a539008591fbf) (`30849c7`) | The earlier revision before language-key exit was added (`d57b156`) was tested on physical hardware, with ZEN-specific integration code and no modifications to the module itself. |
+| Stock [ZMK v0.3.0](https://github.com/zmkfirmware/zmk/tree/edf5c0814fd3ea202e43aad2d68fd32e882a518c) (`edf5c08`) | Built for the left half of a Corne (`corne_left`, `nice_nano_v2`) and a standalone Reviung41 (`reviung41`, `nice_nano_v2`). Input handling was simulated on the host. No physical hardware testing on stock ZMK. |
+| [ZEN](https://github.com/E24-GH/zen-keyboard) right half (PMW3610, central) with [E24-GH/zmk v0.3-zen](https://github.com/E24-GH/zmk/tree/30849c7b14982f376210afe6b02a539008591fbf) (`30849c7`) | Tested `d57b156` and `8af1c20` on hardware with ZEN-specific integration code and no changes to the module itself. See below for the checks performed on each revision. |
 | Other keyboards or ZMK versions | Not tested. |
 
-On ZEN, I verified exit behavior for letters, numbers, and arrow keys, the 30-second timeout, keeping the layer active while dragging, and Bluetooth reconnection. Tab switching, custom vertical and horizontal scroll bindings, 3× pointer speed, and the special exit handling for tap actions on Japanese language-switching keys (kana/eisu) are implemented on the ZEN side.  
-The revision with language-key exit (`b1b9c68`) has been built and tested with simulations for both stock ZMK and ZEN, but hasn't been tested on physical hardware.  
+On ZEN with the earlier revision (`d57b156`), I verified exit behavior for letters, numbers, and arrow keys, the 30-second timeout, keeping the layer active while dragging, and Bluetooth reconnection. Tab switching, custom vertical and horizontal scroll bindings, 3× pointer speed, and the special exit handling for tap actions on Japanese language-switching keys (kana/eisu) are implemented on the ZEN side.
+
+On ZEN with this revision (`8af1c20`), I verified two things on hardware. Switching browser tabs extended the timeout, and after about 30 seconds of inactivity following the last tab switch, AML deactivated and normal typing resumed.
+
+The module's handling of directly assigned `LANG1` through `LANG5` as exit keys, introduced in `b1b9c68`, has been checked with builds and simulations only. I have not verified it on hardware.
+
 This module relies on internal ZMK functions and may not work correctly with other ZMK versions.  
 It assumes input is processed in a thread context. Avoid combining this module with other modules that wrap the same internal ZMK functions. Do not enable link-time optimization (LTO) or change key bindings while keys are held.
 
