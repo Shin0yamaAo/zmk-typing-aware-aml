@@ -4,6 +4,11 @@
 #include <stdint.h>
 #include <stddef.h>
 
+/* Usage only. taa_qualifies also checks the keyboard page and modifiers. */
+static inline bool taa_language_usage(uint16_t usage) {
+    return usage >= 0x90 && usage <= 0x94;
+}
+
 enum kind { LETTER, ROW, PAD, DIRECTION, LANGUAGE, KIND_COUNT };
 struct options {
     uint32_t distance, span, delay, idle;

@@ -120,9 +120,15 @@ ZMK_SUBSCRIPTION(typing_watch, zmk_keycode_state_changed);
 int __wrap_zmk_behavior_invoke_binding(const struct zmk_behavior_binding *slot,
                                        struct zmk_behavior_binding_event source, bool down) {
     struct taa_press press = {0};
-    if (down && slot && slot->behavior_dev && (unsigned)source.layer < ZMK_KEYMAP_LAYERS_LEN &&
-        source.position < ZMK_KEYMAP_LEN && source.position <= UINT8_MAX &&
-        slot == zmk_keymap_get_layer_binding_at_idx(source.layer, source.position)) {
+    if (down && slot && slot->behavior_dev) {
+        /* Synthetic calls can carry virtual positions or no keymap layer. */
+        bool direct = (unsigned)source.layer < ZMK_KEYMAP_LAYERS_LEN &&
+                      source.position < ZMK_KEYMAP_LEN && source.position <= UINT8_MAX &&
+                      slot == zmk_keymap_get_layer_binding_at_idx(source.layer, source.position);
+        if (!direct && !(OPT(exit_language_indirect) && profile.accept[LANGUAGE] &&
+                         taa_language_usage((uint16_t)slot->param1))) {
+            return __real_zmk_behavior_invoke_binding(slot, source, down);
+        }
         const struct device *dev = zmk_behavior_get_binding(slot->behavior_dev);
         if (dev == DEVICE_DT_GET(DT_NODELABEL(kp))) {
             uint8_t mods = zmk_hid_get_keyboard_report()->body.modifiers;
@@ -134,7 +140,7 @@ int __wrap_zmk_behavior_invoke_binding(const struct zmk_behavior_binding *slot,
             }
         }
         /* Standard &none consumes the press with success but performs no action. */
-        if (dev && dev != DEVICE_DT_GET_OR_NULL(DT_NODELABEL(none))) {
+        if (direct && dev && dev != DEVICE_DT_GET_OR_NULL(DT_NODELABEL(none))) {
             press = taa_begin_press(source.layer);
         }
     }

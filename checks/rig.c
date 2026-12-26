@@ -9,7 +9,10 @@
 /* Test doubles: no kernel headers or ZMK code are required here. */
 #define DT_NUM_INST_STATUS_OKAY(...) 1
 #define DT_PROP(node,field) cfg_##field
-#define DT_NODE_HAS_PROP(...) 0
+#define DT_NODE_HAS_PROP(...) 1
+#define DT_FOREACH_PROP_ELEM(...)
+#define ARRAY_SIZE(a) (sizeof(a)/sizeof((a)[0]))
+#define cfg_exit_symbols {0x70033,0x70090}
 #define IS_ENABLED(x) 0
 #define BUILD_ASSERT _Static_assert
 #define ZMK_KEYMAP_LEN 3
@@ -23,7 +26,12 @@
 #define cfg_guard_ms 50
 #define cfg_window_ms 100
 #define cfg_exit_alpha 1
+#ifndef cfg_exit_language
 #define cfg_exit_language 1
+#endif
+#ifndef cfg_exit_language_indirect
+#define cfg_exit_language_indirect 1
+#endif
 #define cfg_exit_arrows 1
 #define cfg_exit_number_row 1
 #define cfg_exit_keypad 1
@@ -162,6 +170,11 @@ static void during_call(void) {
         struct zmk_behavior_binding inner={0x70004,"key"};
         __wrap_zmk_behavior_invoke_binding(&inner,(struct zmk_behavior_binding_event){2,1},true);
         guard_event(&(zmk_event_t){.key=&(struct zmk_keycode_state_changed){true}});
+    } else if (action == 7) {
+        struct zmk_behavior_binding child={0x70090,"key"};
+        struct zmk_behavior_binding_event e={2,1};
+        __wrap_zmk_behavior_invoke_binding(&child,e,true);
+        __wrap_zmk_behavior_invoke_binding(&child,e,false);
     } else if (action == 6) {
         zmk_keymap_layer_deactivate(1);
     }
@@ -222,7 +235,7 @@ static void test_activity(void) {
     explicit=1;clock_ms+=500;dispatch_at(1,true);assert(visible && session.end==clock_ms+30000-(enabled?0:500));
     explicit=0;dispatch_at(1,true);assert(!visible && written==3 && output[2]==0x70004);
     restart();enter();layout[1][2].param1=0x70090;dispatch_at(1,true);
-    assert(!visible && written==1 && output[0]==0x70090);
+    assert(visible==!cfg_exit_language && written==1 && output[0]==0x70090);
     /* Make the obsolete token's deadline later than a fresh lease to
      * independently exercise the generation check, even with max(). */
     restart();enter();
@@ -235,7 +248,69 @@ static void test_activity(void) {
     puts(enabled?"PASS extension ON, drag and exit priority":"PASS extension OFF, drag and exit priority");
 }
 
+static void synthetic(uint32_t code, unsigned pos, unsigned layer, const char *dev, bool exit_now) {
+    struct zmk_behavior_binding key={code,dev};
+    struct zmk_behavior_binding_event event={pos,layer};
+    restart(); enter(); clock_ms+=500;
+    int64_t old=session.end;
+    assert(!__wrap_zmk_behavior_invoke_binding(&key,event,true));
+    assert(visible==!exit_now && session.end==(exit_now?0:old));
+    assert(!__wrap_zmk_behavior_invoke_binding(&key,event,false));
+    assert(written==2 && output[0]==(int)code && output[1]==-(int)code);
+}
+
+static void test_language(void) {
+    const bool enabled=cfg_exit_language && cfg_exit_language_indirect;
+    for (unsigned code=0x70090;code<=0x70094;code++) {
+        synthetic(code,2,0,"key",enabled); /* tap child, ordinary position */
+        synthetic(code,UINT32_MAX,255,"key",enabled); /* virtual combo */
+        synthetic(code,2,1,"key",enabled); /* macro or dance child */
+        synthetic(code,2,1,"macro",false);
+        synthetic(code+0x50000,2,0,"key",false);
+        for (unsigned mod=1;mod<=128;mod*=2) {
+            explicit=mod; synthetic(code,2,1,"key",false); explicit=0;
+            report.body.modifiers=mod; synthetic(code,2,1,"key",false); report.body.modifiers=0;
+            synthetic(code|(mod<<24),2,1,"key",false);
+        }
+    }
+    unsigned excluded[]={0x70095,0x70096,0x70097,0x70098,0x70087,0x70004,0x7001e,
+                         0x70059,0x70052,0x70033,0x700e1};
+    for (unsigned i=0;i<sizeof excluded/sizeof *excluded;i++)
+        synthetic(excluded[i],2,1,"key",false);
+    struct zmk_behavior_binding lang={0x70090,"key"};
+    struct zmk_behavior_binding_event e={2,0};
+    restart(); __wrap_zmk_behavior_invoke_binding(&lang,e,true);
+    assert(!visible && session.phase==SEARCH);
+    restart();feed(INPUT_REL_X,48,true);
+    __wrap_zmk_behavior_invoke_binding(&lang,e,true);
+    assert(session.phase==(enabled?SEARCH:REQUEST));
+    guard_event(&(zmk_event_t){.key=&(struct zmk_keycode_state_changed){true}});
+    wake(NULL);assert(!visible && session.phase==SEARCH);
+    restart();manual(NULL);__wrap_zmk_behavior_invoke_binding(&lang,e,true);
+    assert(visible && session.phase==SEARCH);
+    restart();enter();__wrap_zmk_behavior_invoke_binding(&lang,e,false);
+    assert(visible && written==1);
+    feed(100,1,true);clock_ms+=31000;wake(NULL);assert(visible);
+    __wrap_zmk_behavior_invoke_binding(&lang,e,true);
+    assert(visible==!enabled && session.held);
+    feed(100,0,true);assert(!session.held && visible==!enabled);
+    restart();enter();clock_ms=session.end;wake(NULL);assert(!visible);
+    enter(); /* delayed output acts on the currently active lease */
+    __wrap_zmk_behavior_invoke_binding(&lang,e,true);
+    assert(visible==!enabled);
+    restart(); enter(); clock_ms+=10;
+    layout[1][2]=(struct zmk_behavior_binding){11,"macro"};
+    nested=7;
+    dispatch_at(1,true); dispatch_at(1,false);
+    assert(visible==!enabled && written==4 && output[0]==11 && output[1]==0x70090 &&
+           output[2]==-0x70090 && output[3]==-11);
+    assert(session.end==(enabled?0:(cfg_extend_on_mouse_layer_key?30110:30100)));
+    printf("PASS language master=%d indirect=%d virtual positions, modifiers, releases, drag, delayed output\n",
+           cfg_exit_language,cfg_exit_language_indirect);
+}
+
 int main(void) {
+    test_language();
     test_activity();
     for(int x=-50;x<=50;x++) for(int y=-50;y<=50;y++) {
         restart();
@@ -287,7 +362,7 @@ int main(void) {
     puts("PASS mouse override, synthetic same-code copy, held modifiers, higher layer keypad");
     for(unsigned u=0;u<256;u++) for(unsigned m=0;m<256;m++) {
         bool expected=(((u>=4&&u<=29)||(u>=79&&u<=82))&&!(m&0xdd)) ||
-          (((u>=30&&u<=39)||(u>=89&&u<=98)||(u>=144&&u<=148))&&!m);
+          (((u==0x33)||(u>=30&&u<=39)||(u>=89&&u<=98)||(cfg_exit_language&&u>=144&&u<=148))&&!m);
         assert(taa_qualifies(&profile,0x70000+u,m)==expected);
         assert(taa_qualifies(&profile,(m<<24)|0x70000|u,0)==expected);
         assert(!taa_qualifies(&profile,0xc0000+u,m));
@@ -302,11 +377,18 @@ int main(void) {
         disabled.length=1;
         assert(!taa_qualifies(&disabled,code,0));
         layout[0][2]=(struct zmk_behavior_binding){code,"key"};
+        if (!cfg_exit_language) {
+            restart(); enter(); send(2,true); send(2,false);
+            assert(visible && written==2 && output[0]==(int)code && output[1]==-(int)code);
+            continue;
+        }
         restart();enter();
         struct zmk_behavior_binding nested=layout[0][2];
         /* Indirect tap or macro with identical position and code, then a combo. */
         __wrap_zmk_behavior_invoke_binding(&nested,(struct zmk_behavior_binding_event){2,0},true);
         __wrap_zmk_behavior_invoke_binding(&nested,(struct zmk_behavior_binding_event){3,0},true);
+        assert(visible==!cfg_exit_language_indirect);
+        restart();enter();
         explicit=2;send(2,true);explicit=0;
         assert(visible);
         written=0;reenter=true;
@@ -319,7 +401,7 @@ int main(void) {
         __wrap_zmk_behavior_invoke_binding(&layout[2][2],(struct zmk_behavior_binding_event){2,2},true);
         assert(!visible && written==1 && output[0]==(int)code);
     }
-    puts("PASS LANG1-5 direct, nested J, higher layer, manual, indirect exclusion, group before extras");
+    puts("PASS LANG1-5 direct, nested J, higher layer, manual, indirect switch, group before extras");
     restart();
     feed(INPUT_REL_HWHEEL,7,true);feed(100,1,true);feed(100,0,true);wake(NULL);assert(!visible);
     enter();

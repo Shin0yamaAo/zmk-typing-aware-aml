@@ -12,6 +12,7 @@ properties:
   exit-keypad: {type: boolean}
   exit-alpha: {type: boolean}
   exit-number-row: {type: boolean}
+  exit-language-indirect: {type: boolean, description: Include indirect key presses when exit-language is enabled}
   exit-language: {type: boolean, description: Unmodified LANG1 through LANG5}
   extend-on-mouse-layer-key: {type: boolean, description: Renew the active automatic layer on accepted direct presses}
   exit-symbols:
