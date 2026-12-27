@@ -1,20 +1,28 @@
 # SPDX-License-Identifier: MIT
 compatible: "typing-aware,aml"
 description: Observe relative input and borrow a layer until typing resumes
-include: ip_zero_param.yaml
+include: ip_two_param.yaml
 properties:
-  layer: {type: int, default: 1}
-  window-ms: {type: int, default: 100}
-  start-counts: {type: int, default: 48}
-  guard-ms: {type: int, default: 50}
-  timeout-ms: {type: int, default: 30000}
+  exit-mode:
+    type: string
+    enum: ["keycode", "position", "none"]
+    default: "keycode"
+  excluded-positions: {type: array, default: []}
+  activation-scope:
+    type: string
+    enum: ["motion", "all"]
+    default: "motion"
+  drag-hold: {type: boolean}
+  motion-window-ms: {type: int, default: 100}
+  motion-threshold-counts: {type: int, default: 48}
+  key-press-guard-ms: {type: int, default: 50}
   exit-arrows: {type: boolean}
-  exit-keypad: {type: boolean}
+  exit-keypad-digits: {type: boolean}
   exit-alpha: {type: boolean}
   exit-number-row: {type: boolean}
   exit-language-indirect: {type: boolean, description: Include indirect key presses when exit-language is enabled}
   exit-language: {type: boolean, description: Unmodified LANG1 through LANG5}
   extend-on-mouse-layer-key: {type: boolean, description: Renew the active automatic layer on accepted direct presses}
-  exit-symbols:
+  exit-extra-keycodes:
     type: array
     description: Additional plain ZMK keyboard codes

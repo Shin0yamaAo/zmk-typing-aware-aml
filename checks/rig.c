@@ -12,7 +12,7 @@
 #define DT_NODE_HAS_PROP(...) 1
 #define DT_FOREACH_PROP_ELEM(...)
 #define ARRAY_SIZE(a) (sizeof(a)/sizeof((a)[0]))
-#define cfg_exit_symbols {0x70033,0x70090}
+#define cfg_exit_extra_keycodes {0x70033,0x70090}
 #define IS_ENABLED(x) 0
 #define BUILD_ASSERT _Static_assert
 #define ZMK_KEYMAP_LEN 3
@@ -20,11 +20,29 @@
 #ifndef cfg_extend_on_mouse_layer_key
 #define cfg_extend_on_mouse_layer_key 1
 #endif
-#define cfg_layer 1
-#define cfg_start_counts 48
-#define cfg_timeout_ms 30000
-#define cfg_guard_ms 50
-#define cfg_window_ms 100
+#define TAA_TARGET_LAYER 1
+#define TAA_POSITION_COUNT ZMK_KEYMAP_LEN
+#ifndef TAA_EXIT_MODE_KEYCODE
+#define TAA_EXIT_MODE_KEYCODE 1
+#endif
+#ifndef TAA_TIMEOUT_MS
+#define TAA_TIMEOUT_MS 30000
+#endif
+#ifndef cfg_drag_hold
+#define cfg_drag_hold 1
+#endif
+#ifndef scope
+#define scope 0
+#endif
+#define DT_ENUM_IDX(n,p) scope
+#define DT_PROP_LEN_OR(n,p,d) 2
+#ifndef cfg_motion_threshold_counts
+#define cfg_motion_threshold_counts 48
+#endif
+#ifndef cfg_key_press_guard_ms
+#define cfg_key_press_guard_ms 50
+#endif
+#define cfg_motion_window_ms 100
 #define cfg_exit_alpha 1
 #ifndef cfg_exit_language
 #define cfg_exit_language 1
@@ -34,7 +52,7 @@
 #endif
 #define cfg_exit_arrows 1
 #define cfg_exit_number_row 1
-#define cfg_exit_keypad 1
+#define cfg_exit_keypad_digits 1
 #define BIT(i) (1u<<(i))
 #define MAX(x,y) ((x)>(y)?(x):(y))
 #define K_MUTEX_DEFINE(id) pthread_mutex_t id = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP
@@ -104,7 +122,7 @@ int __real_zmk_keymap_layer_activate(uint8_t id) {
 int zmk_keymap_layer_deactivate(uint8_t id) {
     visible = false;
     struct zmk_layer_state_changed off={id,false};
-    return guard_event(&(zmk_event_t){.edge=&off});
+    return taa_handle_state_changed(&(zmk_event_t){.edge=&off});
 }
 static void send(unsigned position,bool down) {
     unsigned l = visible && layout[1][position].behavior_dev;
@@ -113,11 +131,11 @@ static void send(unsigned position,bool down) {
 }
 static void feed(int axis,int v,bool last) {
     struct input_event e={axis>=100?INPUT_EV_KEY:INPUT_EV_REL,axis,v,last}, save=e;
-    assert(!observer.handle_event(NULL,&e,0,0,NULL));
+    assert(!observer.handle_event(NULL,&e,TAA_TARGET_LAYER,TAA_TIMEOUT_MS,NULL));
     assert(memcmp(&save,&e,sizeof e)==0);
 }
 static void restart(void) {
-    session=(struct tracker){0};
+    session=(struct taa_tracker){0};
     visible=false;
     written=0;
     clock_ms=100;
@@ -125,8 +143,8 @@ static void restart(void) {
 static void enter(void) {
     feed(INPUT_REL_X,48,true);
     assert(due==clock_ms);
-    wake(NULL);
-    assert(visible && session.phase==LEASE);
+    taa_layer_work_cb(NULL);
+    assert(visible && session.phase==TAA_PHASE_AUTO_OWNED);
 }
 static void *manual(void *unused) {
     __wrap_zmk_keymap_layer_activate(1);
@@ -138,7 +156,7 @@ static int dispatch_at(unsigned layer, bool down) {
 }
 
 static void *timer_thread(void *unused) {
-    wake(NULL);
+    taa_layer_work_cb(NULL);
     return NULL;
 }
 
@@ -169,7 +187,7 @@ static void during_call(void) {
         clock_ms+=9;
         struct zmk_behavior_binding inner={0x70004,"key"};
         __wrap_zmk_behavior_invoke_binding(&inner,(struct zmk_behavior_binding_event){2,1},true);
-        guard_event(&(zmk_event_t){.key=&(struct zmk_keycode_state_changed){true}});
+        taa_handle_state_changed(&(zmk_event_t){.key=&(struct zmk_keycode_state_changed){true}});
     } else if (action == 7) {
         struct zmk_behavior_binding child={0x70090,"key"};
         struct zmk_behavior_binding_event e={2,1};
@@ -193,11 +211,11 @@ static void test_activity(void) {
         clock_ms=end-1;
         assert(dispatch_at(1,true)==0 && written==1);
         assert(session.end==(enabled?clock_ms+30000:end) && due==session.end);
-        ++clock_ms;wake(NULL);assert(visible==enabled);
+        ++clock_ms;taa_layer_work_cb(NULL);assert(visible==enabled);
         assert(!dispatch_at(1,false) && written==2 && output[0]==-output[1]);
         if(enabled) {
             assert(session.end==end+29999);
-            clock_ms=session.end;wake(NULL);assert(!visible);
+            clock_ms=session.end;taa_layer_work_cb(NULL);assert(!visible);
         }
     }
     puts("PASS Ctrl+Tab, back/forward, macro, hold-tap, button at deadline-1, release, stale work");
@@ -213,24 +231,24 @@ static void test_activity(void) {
     result=-5;assert(dispatch_at(1,true)==-5);
     result=0;assert(session.end==end && written==9);
     puts("PASS lower/upper layers, release, copies/combo, none, trans, custom fall-through, error and return counts");
-    restart();dispatch_at(1,true);assert(session.phase==SEARCH&&!visible&&!session.end);
+    restart();dispatch_at(1,true);assert(session.phase==TAA_PHASE_MONITORING&&!visible&&!session.end);
     feed(INPUT_REL_X,48,true);end=session.end;++clock_ms;dispatch_at(1,true);
-    assert(session.phase==REQUEST && session.end==end && !visible);
+    assert(session.phase==TAA_PHASE_ACTIVATION_PENDING && session.end==end && !visible);
     restart();manual(NULL);dispatch_at(1,true);assert(visible && !session.end);
     restart();enter();visible=false;++clock_ms;dispatch_at(1,true);assert(session.end==30100);
     for(int i=1;i<=6;i++) {
         restart();enter();clock_ms+=150;
         layout[1][2].behavior_dev="macro";nested=i;
         dispatch_at(1,true);
-        if(i==1)assert(visible && session.phase==SEARCH && !session.end);
-        if(i==2||i==6)assert(!visible && session.phase==SEARCH && !session.end);
+        if(i==1)assert(visible && session.phase==TAA_PHASE_MONITORING && !session.end);
+        if(i==2||i==6)assert(!visible && session.phase==TAA_PHASE_MONITORING && !session.end);
         if(i==3)assert(visible && session.end==clock_ms-1+30000);
         if(i==4)assert(visible && session.end==clock_ms+30000);
         if(i==5)assert(visible && written==2 && session.end==(enabled?30250:30100));
     }
-    puts("PASS SEARCH/REQUEST/manual/inactive, concurrent takeover, expiry, new lease, nested motion/macro and external off");
+    puts("PASS TAA_PHASE_MONITORING/TAA_PHASE_ACTIVATION_PENDING/manual/inactive, concurrent takeover, expiry, new lease, nested motion/macro and external off");
     restart();enter();clock_ms+=300;feed(100,1,true);clock_ms+=10;dispatch_at(1,true);
-    clock_ms+=50000;wake(NULL);assert(visible);feed(100,0,true);assert(due==clock_ms+30000);
+    clock_ms+=50000;taa_layer_work_cb(NULL);assert(visible);feed(100,0,true);assert(due==clock_ms+30000);
     layout[1][2]=(struct zmk_behavior_binding){0x70004,"key"};
     explicit=1;clock_ms+=500;dispatch_at(1,true);assert(visible && session.end==clock_ms+30000-(enabled?0:500));
     explicit=0;dispatch_at(1,true);assert(!visible && written==3 && output[2]==0x70004);
@@ -239,10 +257,10 @@ static void test_activity(void) {
     /* Make the obsolete token's deadline later than a fresh lease to
      * independently exercise the generation check, even with max(). */
     restart();enter();
-    struct taa_press stale=taa_begin_press(1);
+    struct taa_press stale=taa_begin_mouse_layer_press(1);
     zmk_keymap_layer_deactivate(1);++clock_ms;enter();
     stale.at=clock_ms+123;
-    end=session.end;taa_accept_press(stale);
+    end=session.end;taa_accept_mouse_layer_press(stale);
     assert(session.end==end && due==end);
     layout[1][2]=(struct zmk_behavior_binding){0};
     puts(enabled?"PASS extension ON, drag and exit priority":"PASS extension OFF, drag and exit priority");
@@ -280,21 +298,21 @@ static void test_language(void) {
     struct zmk_behavior_binding lang={0x70090,"key"};
     struct zmk_behavior_binding_event e={2,0};
     restart(); __wrap_zmk_behavior_invoke_binding(&lang,e,true);
-    assert(!visible && session.phase==SEARCH);
+    assert(!visible && session.phase==TAA_PHASE_MONITORING);
     restart();feed(INPUT_REL_X,48,true);
     __wrap_zmk_behavior_invoke_binding(&lang,e,true);
-    assert(session.phase==(enabled?SEARCH:REQUEST));
-    guard_event(&(zmk_event_t){.key=&(struct zmk_keycode_state_changed){true}});
-    wake(NULL);assert(!visible && session.phase==SEARCH);
+    assert(session.phase==(enabled?TAA_PHASE_MONITORING:TAA_PHASE_ACTIVATION_PENDING));
+    taa_handle_state_changed(&(zmk_event_t){.key=&(struct zmk_keycode_state_changed){true}});
+    taa_layer_work_cb(NULL);assert(!visible && session.phase==TAA_PHASE_MONITORING);
     restart();manual(NULL);__wrap_zmk_behavior_invoke_binding(&lang,e,true);
-    assert(visible && session.phase==SEARCH);
+    assert(visible && session.phase==TAA_PHASE_MONITORING);
     restart();enter();__wrap_zmk_behavior_invoke_binding(&lang,e,false);
     assert(visible && written==1);
-    feed(100,1,true);clock_ms+=31000;wake(NULL);assert(visible);
+    feed(100,1,true);clock_ms+=31000;taa_layer_work_cb(NULL);assert(visible);
     __wrap_zmk_behavior_invoke_binding(&lang,e,true);
     assert(visible==!enabled && session.held);
     feed(100,0,true);assert(!session.held && visible==!enabled);
-    restart();enter();clock_ms=session.end;wake(NULL);assert(!visible);
+    restart();enter();clock_ms=session.end;taa_layer_work_cb(NULL);assert(!visible);
     enter(); /* delayed output acts on the currently active lease */
     __wrap_zmk_behavior_invoke_binding(&lang,e,true);
     assert(visible==!enabled);
@@ -309,35 +327,112 @@ static void test_language(void) {
            cfg_exit_language,cfg_exit_language_indirect);
 }
 
+#ifdef TAA_EXIT_MODE_POSITION
+static void taa_position_exit(void) {
+    taa_begin_position_dispatch();taa_end_position_dispatch();
+}
+static void options_test(void) {
+    restart();
+    feed(INPUT_REL_X,0,false);feed(INPUT_REL_Y,0,true);
+    assert(session.phase==TAA_PHASE_MONITORING);
+    if (!profile.distance) {
+        feed(INPUT_REL_X,1,false); assert(session.phase==TAA_PHASE_MONITORING);
+        feed(INPUT_REL_Y,0,true); assert(session.phase==TAA_PHASE_ACTIVATION_PENDING);
+        taa_layer_work_cb(NULL); assert(visible);
+        restart();
+        feed(INPUT_REL_X,1,false);
+        taa_handle_state_changed(&(zmk_event_t){.key=&(struct zmk_keycode_state_changed){true}});
+        clock_ms+=50; feed(INPUT_REL_Y,0,true); assert(!visible && session.phase==TAA_PHASE_MONITORING);
+    }
+    /* Reject wrong pairs; preserve stream boundaries at threshold zero. */
+    restart();
+    struct input_event x={INPUT_EV_REL,INPUT_REL_X,123,true};
+    observer.handle_event(NULL,&x,2,TAA_TIMEOUT_MS,NULL);
+    observer.handle_event(NULL,&x,1,TAA_TIMEOUT_MS+1,NULL);
+    assert(session.phase==TAA_PHASE_MONITORING);
+    struct zmk_input_processor_state other={1};
+    feed(INPUT_REL_X,99,false);
+    x.value=0;
+    observer.handle_event(NULL,&x,1,TAA_TIMEOUT_MS,&other);
+    assert(session.phase==TAA_PHASE_MONITORING);
+    restart();feed(INPUT_REL_X,1,true);taa_layer_work_cb(NULL);assert(visible==!profile.distance);
+    restart();feed(INPUT_REL_WHEEL,0,true);taa_layer_work_cb(NULL);assert(visible==profile.all_events);
+    restart();feed(100,0,true);taa_layer_work_cb(NULL);assert(visible==profile.all_events);
+    restart();feed(27,1,true);taa_layer_work_cb(NULL);assert(visible==profile.all_events);
+    restart();
+    feed(INPUT_REL_WHEEL,1,true);taa_layer_work_cb(NULL);assert(visible==profile.all_events);
+    restart();feed(100,1,true);taa_layer_work_cb(NULL);assert(visible==profile.all_events);
+    restart();enter();feed(100,1,true);clock_ms+=50000;taa_layer_work_cb(NULL);
+    assert(visible==(!profile.idle || profile.drag_hold));
+    feed(100,0,true);assert(!session.held);
+    restart();enter();
+    layout[1][2]=(struct zmk_behavior_binding){0x70033,"key"};
+    clock_ms+=7;
+    dispatch_at(1,true);dispatch_at(1,false);
+    assert(visible==!TAA_EXIT_MODE_KEYCODE && written==2 && output[0]==0x70033 && output[1]==-0x70033);
+    restart();enter();layout[1][2].param1=0x70090;
+    dispatch_at(1,true);dispatch_at(1,false);assert(visible==!TAA_EXIT_MODE_KEYCODE);
+    restart();enter();
+    if (!profile.idle) {
+        assert(!session.end && due==clock_ms && !taa_begin_mouse_layer_press(1).lease);
+        clock_ms+=100000000;feed(INPUT_REL_X,1,true);taa_layer_work_cb(NULL);
+        assert(visible && !session.end && due==100);
+    }
+    taa_position_exit();assert(!visible);
+    restart();manual(NULL);taa_position_exit();assert(visible);
+    restart();feed(INPUT_REL_X,48,true);assert(session.phase==TAA_PHASE_ACTIVATION_PENDING);
+    taa_position_exit();taa_layer_work_cb(NULL);assert(!visible && session.phase==TAA_PHASE_MONITORING);
+    restart();enter();feed(101,1,true);taa_position_exit();assert(!visible);
+    feed(101,0,true);assert(!session.held);
+    if (profile.idle && profile.drag_hold) {
+        restart();enter();feed(100,1,true);clock_ms+=120000;taa_layer_work_cb(NULL);assert(visible);
+        zmk_keymap_layer_deactivate(1);assert(!visible && session.held);
+        /* The first physical press survived manual layer-off. Another key
+         * mapped to the same button must not release that earlier press. */
+        enter();feed(100,1,true);feed(100,0,true);assert(session.held);
+        clock_ms+=profile.idle;taa_layer_work_cb(NULL);assert(visible);
+        feed(100,0,true);assert(!session.held);
+        clock_ms+=profile.idle;taa_layer_work_cb(NULL);assert(!visible);
+    }
+    printf("PASS timeout=%u distance=%u drag=%u all=%u keycode=%d\n",
+           profile.idle,profile.distance,profile.drag_hold,profile.all_events,TAA_EXIT_MODE_KEYCODE);
+}
+
+#endif
+
 int main(void) {
+#ifdef OPTIONS_ONLY
+    options_test();
+    return 0;
+#endif
     test_language();
     test_activity();
     for(int x=-50;x<=50;x++) for(int y=-50;y<=50;y++) {
         restart();
         feed(INPUT_REL_Y,y,false);
-        assert(session.phase==SEARCH);
+        assert(session.phase==TAA_PHASE_MONITORING);
         feed(INPUT_REL_X,x,true);
-        wake(NULL);
+        taa_layer_work_cb(NULL);
         assert(visible==(x*x+y*y>=48*48));
     }
     restart();
     feed(INPUT_REL_X,47,true);
     clock_ms+=100;
     feed(INPUT_REL_X,1,true);
-    assert(session.phase==SEARCH);
+    assert(session.phase==TAA_PHASE_MONITORING);
     clock_ms+=99;
     feed(INPUT_REL_X,-49,true);
-    assert(session.phase==REQUEST);
+    assert(session.phase==TAA_PHASE_ACTIVATION_PENDING);
     puts("PASS 10201 signed vectors, unchanged reports, fixed window boundaries");
     layout[0][0]=(struct zmk_behavior_binding){0x70004,"key"};
     layout[0][1]=(struct zmk_behavior_binding){0x7000d,"key"};
     layout[1][1]=(struct zmk_behavior_binding){1,"button"};
     send(0,true);
-    wake(NULL);
+    taa_layer_work_cb(NULL);
     assert(!visible);
     clock_ms+=49;
     feed(INPUT_REL_Y,99,true);
-    assert(session.phase==SEARCH);
+    assert(session.phase==TAA_PHASE_MONITORING);
     ++clock_ms;
     enter();
     written=0;
@@ -363,19 +458,19 @@ int main(void) {
     for(unsigned u=0;u<256;u++) for(unsigned m=0;m<256;m++) {
         bool expected=(((u>=4&&u<=29)||(u>=79&&u<=82))&&!(m&0xdd)) ||
           (((u==0x33)||(u>=30&&u<=39)||(u>=89&&u<=98)||(cfg_exit_language&&u>=144&&u<=148))&&!m);
-        assert(taa_qualifies(&profile,0x70000+u,m)==expected);
-        assert(taa_qualifies(&profile,(m<<24)|0x70000|u,0)==expected);
-        assert(!taa_qualifies(&profile,0xc0000+u,m));
+        assert(taa_is_exit_keycode(&profile,0x70000+u,m)==expected);
+        assert(taa_is_exit_keycode(&profile,(m<<24)|0x70000|u,0)==expected);
+        assert(!taa_is_exit_keycode(&profile,0xc0000+u,m));
     }
-    struct options alt={.extra=(uint32_t[]){0x70033,0x70038},.length=2};
-    assert(taa_qualifies(&alt,0x70033,0)&&!taa_qualifies(&alt,0x70033,2)&&!taa_qualifies(&alt,0x70004,0));
+    struct taa_options alt={.extra=(uint32_t[]){0x70033,0x70038},.length=2};
+    assert(taa_is_exit_keycode(&alt,0x70033,0)&&!taa_is_exit_keycode(&alt,0x70033,2)&&!taa_is_exit_keycode(&alt,0x70004,0));
     puts("PASS 65536 usage/modifier pairs each for held, encoded, consumer page and optional symbols");
     for(unsigned code=0x70090;code<=0x70094;code++) {
-        struct options disabled=profile;
-        disabled.accept[LANGUAGE]=false;
+        struct taa_options disabled=profile;
+        disabled.accept[TAA_KIND_LANGUAGE]=false;
         disabled.extra=&code;
         disabled.length=1;
-        assert(!taa_qualifies(&disabled,code,0));
+        assert(!taa_is_exit_keycode(&disabled,code,0));
         layout[0][2]=(struct zmk_behavior_binding){code,"key"};
         if (!cfg_exit_language) {
             restart(); enter(); send(2,true); send(2,false);
@@ -403,32 +498,32 @@ int main(void) {
     }
     puts("PASS LANG1-5 direct, nested J, higher layer, manual, indirect switch, group before extras");
     restart();
-    feed(INPUT_REL_HWHEEL,7,true);feed(100,1,true);feed(100,0,true);wake(NULL);assert(!visible);
+    feed(INPUT_REL_HWHEEL,7,true);feed(100,1,true);feed(100,0,true);taa_layer_work_cb(NULL);assert(!visible);
     enter();
     for(int i=0;i<3;i++) {
-        clock_ms+=29999;feed(INPUT_REL_Y+i,-1,true);clock_ms++;wake(NULL);assert(visible);
+        clock_ms+=29999;feed(INPUT_REL_Y+i,-1,true);clock_ms++;taa_layer_work_cb(NULL);assert(visible);
     }
-    feed(100,1,true);feed(104,1,true);clock_ms+=40000;wake(NULL);assert(visible);
-    feed(100,0,true);clock_ms+=40000;wake(NULL);assert(visible);
+    feed(100,1,true);feed(104,1,true);clock_ms+=40000;taa_layer_work_cb(NULL);assert(visible);
+    feed(100,0,true);clock_ms+=40000;taa_layer_work_cb(NULL);assert(visible);
     feed(104,0,true);assert(due==clock_ms+30000);
-    clock_ms+=29999;wake(NULL);assert(visible);clock_ms++;wake(NULL);assert(!visible);
+    clock_ms+=29999;taa_layer_work_cb(NULL);assert(visible);clock_ms++;taa_layer_work_cb(NULL);assert(!visible);
     puts("PASS wheel/button cannot start, XY/wheels renew, two-button hold, last release and stale alarms");
     restart();enter();feed(100,1,true);send(0,true);assert(!visible);
-    feed(100,0,true);wake(NULL);assert(!visible);
-    restart();guard_event(&(zmk_event_t){.key=&(struct zmk_keycode_state_changed){true}});
-    feed(INPUT_REL_X,999,true);wake(NULL);assert(!visible);
+    feed(100,0,true);taa_layer_work_cb(NULL);assert(!visible);
+    restart();taa_handle_state_changed(&(zmk_event_t){.key=&(struct zmk_keycode_state_changed){true}});
+    feed(INPUT_REL_X,999,true);taa_layer_work_cb(NULL);assert(!visible);
     clock_ms+=50;enter();clock_ms+=29999;feed(INPUT_REL_X,1,true);
-    clock_ms++;wake(NULL);assert(visible);zmk_keymap_layer_deactivate(1);
-    assert(session.phase==SEARCH);manual(NULL);clock_ms+=40000;wake(NULL);assert(visible);
+    clock_ms++;taa_layer_work_cb(NULL);assert(visible);zmk_keymap_layer_deactivate(1);
+    assert(session.phase==TAA_PHASE_MONITORING);manual(NULL);clock_ms+=40000;taa_layer_work_cb(NULL);assert(visible);
     puts("PASS typing during drag, guard from key event, X renewal, external off and manual re-entry");
-    restart();manual(NULL);feed(INPUT_REL_Y,70,true);send(0,true);wake(NULL);assert(visible);
+    restart();manual(NULL);feed(INPUT_REL_Y,70,true);send(0,true);taa_layer_work_cb(NULL);assert(visible);
     for(int i=0;i<500;i++) {
         restart();enter();clock_ms+=30000;
         pthread_t thread;
         assert(!pthread_create(&thread,NULL,manual,NULL));
-        if(i%2) wake(NULL); else send(0,true);
+        if(i%2) taa_layer_work_cb(NULL); else send(0,true);
         pthread_join(thread,NULL);
-        assert(visible && session.phase==SEARCH);
+        assert(visible && session.phase==TAA_PHASE_MONITORING);
     }
     puts("PASS manual layer first, 500 concurrent takeovers against expiry or typing");
 }

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MIT
+#ifndef TAA_PAIR
+#define TAA_PAIR 1 30000
+#endif
 #include <input/typing-aware-aml.dtsi>
-&msc_input_listener { input-processors = <&typing_aware_aml>; };
-&mkp_input_listener { input-processors = <&typing_aware_aml>; };
-&mmv_input_listener { input-processors = <&typing_aware_aml>; };
+&msc_input_listener { input-processors = <&zip_typing_aware_aml TAA_PAIR>; };
+&mkp_input_listener { input-processors = <&zip_typing_aware_aml TAA_PAIR>; };
+&mmv_input_listener { input-processors = <&zip_typing_aware_aml TAA_PAIR>; };

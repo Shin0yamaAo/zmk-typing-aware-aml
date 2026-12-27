@@ -1,0 +1,31 @@
+// Copyright (c) 2024 The ZMK Contributors
+// SPDX-License-Identifier: MIT
+// Adapted from ZMK v0.3.0 temp_layer/2a-deactivate-layer-position-trigger
+#include <behaviors.dtsi>
+#include <dt-bindings/zmk/keys.h>
+#include <dt-bindings/zmk/kscan_mock.h>
+#include <dt-bindings/zmk/pointing.h>
+#include <input/typing-aware-aml.dtsi>
+&mmv_input_listener { input-processors = <&zip_typing_aware_aml 1 0>; };
+&zip_typing_aware_aml {
+    exit-mode = "position";
+    excluded-positions = <0 2 2>;
+    motion-threshold-counts = <0>;
+};
+/ {
+    keymap {
+        compatible = "zmk,keymap";
+        base { bindings = <&mmv MOVE_LEFT &kp A &kp B &kp LSHIFT>; };
+        mouse { bindings = <&trans &mkp LCLK &mkp RCLK &trans>; };
+    };
+};
+&kscan {
+    events = <
+        ZMK_MOCK_PRESS(0,0,120)
+        ZMK_MOCK_RELEASE(0,0,100)
+        ZMK_MOCK_PRESS(0,1,100)
+        ZMK_MOCK_RELEASE(0,1,100)
+        ZMK_MOCK_PRESS(1,0,100)
+        ZMK_MOCK_RELEASE(1,0,100)
+    >;
+};

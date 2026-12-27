@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: MIT
+#define TAA_PAIR 2 9000
 #include "base.overlay"
 #include <dt-bindings/zmk/keys.h>
-&typing_aware_aml {
-    /delete-property/ exit-keypad;
+&zip_typing_aware_aml {
+    /delete-property/ exit-keypad-digits;
     /delete-property/ exit-alpha;
     /delete-property/ exit-language;
     /delete-property/ extend-on-mouse-layer-key;
-    layer = <2>;
-    guard-ms = <0>;
-    timeout-ms = <9000>;
-    window-ms = <75>;
-    start-counts = <24>;
-    exit-symbols = <SEMI FSLH LANG1>;
+    key-press-guard-ms = <0>;
+    motion-window-ms = <75>;
+    motion-threshold-counts = <24>;
+    exit-extra-keycodes = <SEMI FSLH LANG1>;
 };
