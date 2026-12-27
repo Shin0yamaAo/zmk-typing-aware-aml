@@ -7,83 +7,87 @@
 
 Typing-Aware AML is a ZMK module that helps reduce accidental clicks when using an Auto Mouse Layer (AML). It makes it easier to go back to typing after using your pointing device.
 
-When AML activates the mouse layer, pressing a key configured to exit AML (an exit key) deactivates the layer.  
-You don't have to wait for the AML timeout or press a layer-switching key. You can type the first character immediately, as long as you start with an exit key.
+I based the design on ZMK's built-in Temporary Layer Input Processor. I also drew on what I like about using QMK's Auto Mouse Layer and added features I find useful every day.
 
-Since you can exit AML by pressing an exit key while typing, the default timeout is intentionally set to 30 seconds so you can continue using your pointing device comfortably.
+When AML turns on the mouse layer, certain keys called *exit keys* turn it off again. If the first letter you type is an exit key, that letter still appears. You can usually start typing right away, without waiting for the timeout or pressing a layer-switching key.
+
+Why “usually”? If your first key is mapped to a mouse button, like J, K, or L in the example below, it still clicks.
+
+By default, Typing-Aware AML identifies exit keys by their keycodes, so you don't need to specify their physical positions even on non-QWERTY layouts.
+
+Since you can exit AML just by typing, I recommend a fairly long timeout of **30 seconds**. That way, you can keep using your pointing device without the layer turning off too soon.
 
 By default, pressing a key for a shortcut or macro assigned directly to the mouse layer also extends the timeout.
 
-However, **while AML is active, keys assigned to mouse buttons, shortcuts, or macros on the mouse layer perform those actions instead of typing their usual characters.**
+**While AML is active, keys assigned to mouse buttons, shortcuts, or macros on the mouse layer perform those actions instead of typing their usual characters.**
 
-For example, suppose J, K, and L are assigned to the left, middle, and right mouse buttons on your mouse layer. Assuming the clicks don't change the active text field or move the text cursor:
+Suppose J, K, and L are assigned to the left, middle, and right mouse buttons on your mouse layer. Here's what happens if you start typing with AML active and the default exit settings. Assume the clicks don't change the text, switch to another field, or move the text cursor.
 
-- `apple`: Pressing A exits AML, and the entire word is typed normally.
-- `keyboard`: K triggers a middle click. The following E exits AML, and `eyboard` is typed.
-- `jump`: J triggers a left click. The following U exits AML, and `ump` is typed.
+- With `apple`, pressing A exits AML, and you get the whole word.
+- With `keyboard`, K triggers a middle click. The next key, E, exits AML, and you get `eyboard`.
+- With `jump`, J triggers a left click. The next key, U, exits AML, and you get `ump`.
 
 If you want to start typing with a key assigned to a mouse button, shortcut, or macro, you need to exit AML first.
 
-One way is to press an arrow key before typing, since arrow keys exit AML by default. The arrow key still performs its normal action, so keep in mind that it may move your text cursor.
+One option is to press a language key before J, K, or L. By default, unmodified `LANG1` through `LANG5` exit AML. On a Japanese keyboard, for example, you can use Eisu (英数), Kana (かな), or Zenkaku/Hankaku (全角／半角) **if the key you press is mapped to one of those LANG keycodes**.
 
-If your keymap uses language-switching keys, `LANG1` through `LANG5` also exit AML by default without modifiers, including tap actions that send these keycodes. For details and ways to change the exit keys, see [Customize which keys exit AML](#customize-which-keys-exit-aml).
+You can also press an arrow key first. Arrow keys exit AML by default and still perform their usual action, so watch where the text cursor ends up. For details, see [Customize which keys exit AML](#customize-which-keys-exit-aml).
 
 I recommend using the mouse layer for actions related to pointing, such as clicking and switching browser tabs. Consider which keys you also need for typing.
 
 > **How I set up my keymap**
 >
-> To keep as many letter keys available for typing as possible, I use just J, K, and L for clicks, vertical and horizontal scrolling, and faster pointer movement. My keymap uses combinations of simultaneous presses and holds.
+> To keep as many letter keys available for typing as possible, I use just J, K, and L for clicks, vertical and horizontal scrolling, and faster pointer movement. I get several actions out of these three keys by pressing them together or holding them down.
 >
-> I use the comma/less-than key (`,` / `<`) and the period/greater-than key (`.` / `>`) to switch browser tabs. I also use punctuation keys for the Close shortcut and for opening File Explorer on Windows. These are my own keymap choices, not built-in bindings.
+> I use the comma/less-than key (`,` / `<`) and the period/greater-than key (`.` / `>`) to switch browser tabs. I also use punctuation keys for the Close shortcut and for opening File Explorer on Windows. These bindings are part of my own keymap.
 
 ## Getting started
 
-If you already use ZMK's built-in AML, replace your existing AML input processor (the component that processes pointing-device input) with Typing-Aware AML.  
-Try the default settings first, then adjust them as needed.
+If you already use ZMK's built-in AML, replace your existing AML input processor (the part that handles pointing device input) with Typing-Aware AML. Try the included settings first, then adjust them as needed.
 
 ### Before you start
 
 - Back up your current configuration and firmware.
-- Make sure your pointing device is working correctly.
-- Set up a mouse layer with mouse button bindings, separate from layer 0. The default is layer 1.
+- Make sure your pointing device works.
+- Set up a mouse layer with mouse button bindings, separate from layer 0. The examples in this README use layer 1.
 - This module expects relative pointer movement (X and Y) from a device such as a trackball.
+- I developed and tested this module against ZMK v0.3.0. I haven't tested other versions of stock ZMK.
 
-For split keyboards, configure the input processing on the central side.  
-If both halves share the same `.keymap` and the input listener exists on only one side, put the configuration in the central side's `.overlay` file.  
-If pointing is not enabled, add `CONFIG_ZMK_POINTING=y` to your `.conf` file.
+On a split keyboard, configure the input paths on the central half (the half that collects input from both sides).
 
-See [Compatibility and testing](#compatibility-and-testing) for the configurations tested with stock ZMK and a PMW3610-equipped split keyboard.
+If both halves share a `.keymap` and a listener exists on only one side, put that listener's configuration in the central half's `.overlay` file. For the standard mouse key listeners (`&mkp_input_listener` and `&msc_input_listener`), you should normally put the configuration in your `.keymap` after `#include <behaviors.dtsi>`.
+
+If pointing is disabled, add `CONFIG_ZMK_POINTING=y` to your `.conf` file.
+
+See [Compatibility and testing](#compatibility-and-testing) for details on stock ZMK and a split keyboard with a PMW3610 sensor.
 
 ### 1. Add the module
 
-Add the following to `manifest.projects` in `config/west.yml`.  
-Match the indentation of the other entries under `projects:`.
+**The `revision` below is a placeholder.** I'll fill in the tested module revision once the release is finalized. The placeholder won't work with `west update`.
+
+Add this entry to `manifest.projects` in `config/west.yml`, matching the indentation of the other entries under `projects:`.
 
 ```yaml
 - name: zmk-typing-aware-aml
   url: https://github.com/Shin0yamaAo/zmk-typing-aware-aml
-  revision: 5ce95e429364085b8141a92f2daac8ca78ed27b7
+  revision: "<tested revision pending release>"
 ```
 
-This example uses the exact module revision tested in builds and simulations.
-
-### 2. Set your mouse layer
+### 2. Load the default settings
 
 Add the following to your `.keymap` or `.overlay` file, outside the keymap definition block.
 
 ```dts
 #include <input/typing-aware-aml.dtsi>
-
-&typing_aware_aml { layer = <1>; };
 ```
 
-Layer 1 is the default mouse layer. If your keymap uses a different layer, change the number in `layer = <1>;` accordingly.
+You'll specify the mouse layer number and timeout in the next step.
 
 ### 3. Add AML to your input processing
 
 **3-A. If you already use AML**
 
-Replace only the AML part of your existing `input-processors`. For example, change:
+Replace only the AML entry in your existing `input-processors` list.
 
 **Before**
 
@@ -94,295 +98,359 @@ Replace only the AML part of your existing `input-processors`. For example, chan
 **After**
 
 ```dts
-<&typing_aware_aml>
+<&zip_typing_aware_aml 1 30000>
 ```
 
-These snippets show only part of the configuration. Keep the other processors and the commas that separate them. The previous `1 2000` settings do not carry over.  
-The defaults are layer 1 and a timeout of **30 seconds**. If you want to keep the previous two-second timeout, change your configuration from step 2 as follows.
+These snippets show just part of the configuration. Keep the other processors and the commas that separate them. The layer number and timeout follow the same format as in ZMK's built-in AML. I recommend starting with `30000` (30 seconds). I'll explain why in the settings section.
 
-```dts
-&typing_aware_aml {
-    layer = <1>;
-    timeout-ms = <2000>;
-};
-```
-
-Remove any other processors that automatically control the same mouse layer. If your keyboard has its own custom AML implementation, it may require additional integration work.
+Remove any other processors that automatically control the same layer, including those on other input paths. If your keyboard has its own AML implementation, it may need extra integration work.
 
 **3-B. If you're new to AML**
 
-Add `<&typing_aware_aml>` to your pointing device's input processing. If there are no other processors, it will look like this:
+Add `<&zip_typing_aware_aml 1 30000>` to your pointing device's input processing. Here's an example with no other processors.
 
 ```dts
-&trackpad_listener { input-processors = <&typing_aware_aml>; };
+&trackpad_listener { input-processors = <&zip_typing_aware_aml 1 30000>; };
 ```
 
-Replace `trackpad_listener` with the name of your keyboard's input listener. If you use coordinate transformations, sensitivity scaling, or other processors, add Typing-Aware AML after them.  
-**If you want to keep AML active while clicking or dragging**, check the mouse button input path in either case (3-A or 3-B). For example, if you use `&mkp`, configure `&mkp_input_listener` as well as the regular pointer listener.
+Replace `trackpad_listener` with the name of your keyboard's input listener. Keep any existing processors, such as coordinate transforms and sensitivity scaling, and choose where to insert Typing-Aware AML to suit your setup.
 
-For examples with scrolling and mouse buttons, see [Using AML with other input processors](#using-aml-with-other-input-processors).
+**If you want clicks and drags to keep AML active**, check the mouse button input path whether you followed 3-A or 3-B. For example, if you use `&mkp`, configure `&mkp_input_listener` as well as the regular pointer listener.
+
+For scrolling and mouse button examples, see [Using AML with other input processors](#using-aml-with-other-input-processors).
 
 ### 4. Build your firmware
 
-If you build locally, run `west update` first.  
-Then build and flash your firmware as usual.
+If you build locally, run `west update` first. Then build and flash your firmware as usual.
 
 ## Testing it out
 
-Open a blank document in a text editor and try the following:
+These steps assume the included settings and the recommended 30-second timeout. If you changed any settings, check that the behavior matches your configuration.
 
-1. Move your pointing device (for example, your trackball) to activate AML.
-2. Check that the mouse buttons work on the mouse layer, and place the text cursor where you want to type.
+Open a new document in a text editor and try these steps.
+
+1. Move your pointing device (for example, roll the trackball) to activate AML.
+2. Check that you can click on the mouse layer, then place the text cursor where you want to type.
 3. Press a key that still types a letter on the mouse layer, such as A.
-4. Check that the first character is entered exactly once. Then press a key assigned to a mouse button, such as J, and check that it now types its letter.
+4. Check that the first letter appears exactly once. Then press a key assigned to a mouse button, such as J, and check that it now types its letter.
+5. Activate AML again. Drag for longer than the timeout and check that the mouse layer stays active. Release the button, wait for the full timeout without doing anything, and check that you can type normally again.
 
-If this works as expected, installation is complete.  
-If something doesn't work, see [Troubleshooting](#troubleshooting).
+If that works, you're all set. Otherwise, see [Troubleshooting](#troubleshooting).
 
 ## Default settings
 
-Typing-Aware AML uses the following default settings.  
-To adjust the main settings first, see [Start with these two settings](#start-with-these-two-settings).
+To fine-tune how AML feels, see [Start with these two settings](#start-with-these-two-settings).
 
-The included preset (`typing-aware-aml.dtsi`) uses these defaults.
+You must supply two arguments each time you reference the input processor. **Neither has a default value.**
+
+| Argument | What it controls | Value to use |
+| --- | --- | --- |
+| First | Mouse layer number | 1 (example) |
+| Second | Timeout in milliseconds from the last mouse action or other activity that resets the timer | 30000 (30 seconds, recommended) |
+
+The included preset (`typing-aware-aml.dtsi`) gives you the following settings.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `layer` | 1 | The mouse layer activated by AML. |
-| `start-counts` | 48 | AML activation sensitivity. Lower values make it easier to activate; higher values make it harder. |
-| `window-ms` | 100 (0.1 seconds) | The time window for measuring movement to determine whether to activate AML. |
-| `timeout-ms` | 30000 (30 seconds) | How long AML stays active after the last action that extends the timeout. An exit key deactivates AML immediately. |
-| `guard-ms` | 50 (0.05 seconds) | Briefly prevents new AML activation after a keypress. Set to 0 to disable this guard. |
-| `extend-on-mouse-layer-key` | Enabled | Extend the timeout on keypresses assigned directly to the mouse layer. |
-| `exit-alpha` | Enabled | Exit on letter keys (A–Z, with or without Shift). |
-| `exit-number-row` | Enabled | Exit on the number row (0–9, without modifiers). |
-| `exit-keypad` | Enabled | Exit on numeric keypad keys (0–9, without modifiers). |
-| `exit-arrows` | Enabled | Exit on arrow keys (up, down, left, right, with or without Shift). |
-| `exit-language` | Enabled | Exit on language keys (LANG1–LANG5, without modifiers). |
-| `exit-language-indirect` | Enabled | Exit on LANG1–LANG5 sent through tap actions, macros, and similar behaviors. |
-| `exit-symbols` | Not set | Add individual exit keys such as `/` or `-`. |
+| `activation-scope` | `motion` | Only pointer movement activates AML. |
+| `motion-threshold-counts` | 48 | Sets the movement threshold in counts for activating AML. Lower values make activation easier. |
+| `motion-window-ms` | 100 (0.1 seconds) | Sets the time window for measuring movement. |
+| `key-press-guard-ms` | 50 (0.05 seconds) | Blocks new activation briefly after a keypress. Set to 0 to disable the guard. |
+| `extend-on-mouse-layer-key` | Enabled | Extends the timeout when you press a key assigned directly to the mouse layer. |
+| `drag-hold` | Enabled | Prevents AML from timing out while you hold a mouse button. |
+| `exit-mode` | `keycode` | Uses keycodes to decide which keys exit AML. |
+| `excluded-positions` | Not set | Lists the key positions that won't trigger an exit in position mode, as in ZMK's built-in AML. Ignored in the default keycode mode. |
+| `exit-alpha` | Enabled | Letters (A–Z) exit AML with or without Shift. |
+| `exit-number-row` | Enabled | Number row digits (0–9) exit AML without modifiers. |
+| `exit-keypad-digits` | Enabled | Numeric keypad digits (0–9) exit AML without modifiers. |
+| `exit-arrows` | Enabled | Arrow keys (up, down, left, right) exit AML with or without Shift. |
+| `exit-language` | Enabled | Language keys (LANG1–LANG5) exit AML without modifiers. |
+| `exit-language-indirect` | Enabled | Also allows LANG1–LANG5 sent by taps, macros, and similar behaviors to exit AML. |
+| `exit-extra-keycodes` | Not set | Adds individual exit keys such as `/` or `-`. |
 
-For more details, see [Customize which keys exit AML](#customize-which-keys-exit-aml).
+For details, see [Customize which keys exit AML](#customize-which-keys-exit-aml).
 
 ### During mouse use
 
-While AML is active, pointer movement, scrolling, and mouse button activity extend the timeout (scrolling or clicking alone cannot activate AML).  
+Moving the pointer, scrolling, or clicking restarts the timeout. By default, only pointer movement activates AML. Scrolling or clicking alone won't activate it. To let other input such as scrolling and clicks activate AML, set `activation-scope = "all";`.
 
-By default, when AML activates the mouse layer automatically, each accepted press of a key assigned directly to that layer restarts the timer from the time of the press. This includes shortcuts and macros. For example, you can keep AML active just by switching browser tabs or using Back and Forward.
+When AML turns on the mouse layer, pressing a key assigned directly to that layer can also extend the timeout. By default, if ZMK accepts the action, the timer restarts from the moment you pressed the key. Shortcuts and macros count too. For example, you can keep AML active just by switching browser tabs or using Back and Forward.
 
-Each press counts once. Holding the key or sending multiple keystrokes within a macro does not repeatedly extend the timeout. Actions assigned to other layers, including those inherited through `&trans`, and `&none` (a key that does nothing) do not count toward this extension. Exit keys take priority and deactivate AML.
+Each press counts once. Holding the key or sending multiple keystrokes within a macro doesn't repeatedly extend the timeout. Actions assigned to other layers, including those inherited through `&trans`, don't count toward this extension. Neither does `&none` (a key that does nothing). An exit key takes priority and turns AML off.
 
-The inactivity timer is paused while any mouse button is held. A new countdown begins when the last mouse button is released. An exit key can still deactivate the mouse layer during a drag.
+By default, AML won't time out while you hold a mouse button. The countdown starts over when you release the last button. An exit key can still turn AML off during a drag.
 
-To extend the timeout by scrolling or clicking, [configure the corresponding input paths](#using-aml-with-other-input-processors).
-
-## Adjusting the settings
-
-The defaults are a good starting point, but the best settings for you may depend on your pointing device, sensor, and how you use your keyboard.
-
-### Start with these two settings
-
-If you want to adjust how AML feels, try changing `start-counts` and `timeout-ms` first.
-
-| If you find that... | Setting | Example adjustment |
-| --- | --- | --- |
-| A light touch on the ball activates AML unintentionally | `start-counts` | 48 → 64 |
-| You have to move the ball too far to activate AML | `start-counts` | 48 → 32 |
-| You want AML to time out sooner | `timeout-ms` | 30000 → 10000 |
-| You want AML to stay active longer | `timeout-ms` | 30000 → 60000 |
-
-Change one setting at a time and rebuild so you can tell which adjustment made a difference.  
-The actual movement needed to activate AML depends on the sensor and firmware sensitivity settings. Changing `start-counts` does not change pointer speed.
-
-### Example configuration
-
-The snippets below are configuration examples. Edit the `&typing_aware_aml` block you added during setup.  
-For example, to make AML a little harder to activate and change the timeout to 10 seconds, use:
+To let AML time out even while you're holding a mouse button, disable `drag-hold`.
 
 ```dts
-&typing_aware_aml {
-    layer = <1>;
-    start-counts = <64>;
-    timeout-ms = <10000>;
+&zip_typing_aware_aml {
+    /delete-property/ drag-hold;
 };
 ```
 
-Settings you leave unspecified keep their default values. It's a good idea to try this without changing `window-ms` or `guard-ms` at first.  
-If these two settings aren't enough, or if you want to change which keys exit AML, try the other options below.
+For scrolling and clicks to extend the timeout, [configure their input paths](#using-aml-with-other-input-processors) too.
+
+## Adjusting the settings
+
+The defaults are a good starting point. The best settings for you depend on the size of your trackball, the sensor, and how you use your keyboard.
+
+### Start with these two settings
+
+Try adjusting `motion-threshold-counts` and the timeout (the second argument) first.
+
+I recommend a 30-second timeout because you can exit AML just by typing. A longer timeout helps keep the mouse layer active while you're browsing, and you can still go straight back to typing when you're ready.
+
+Set the timeout to 0 to turn off time-based exit. If you also disable all ways to exit with a key, the build will fail.
+
+| Timeout | Key exit | Result |
+| --- | --- | --- |
+| Positive | Enabled | Either the timeout or a key can turn AML off. |
+| Off (0) | Enabled | Only a key can turn AML off automatically. |
+| Positive | Disabled | Only the timeout can turn AML off automatically. |
+| Off (0) | Disabled | Build error. |
+
+“Key exit” can use either keycodes or physical key positions. “Enabled” means the build can identify at least one eligible keycode or position in your settings. Whether you can actually press an exit key depends on your keymap.
+
+| What you notice | Setting | Example adjustment |
+| --- | --- | --- |
+| A light touch on the ball activates AML unintentionally | `motion-threshold-counts` | 48 → 64 |
+| You have to move the ball too far to activate AML | `motion-threshold-counts` | 48 → 32 |
+| You want AML to time out sooner | Timeout (second argument) | 30000 → 10000 |
+| You want AML to stay active longer | Timeout (second argument) | 30000 → 60000 |
+
+Change one setting at a time and rebuild so you can tell which adjustment made a difference. How far you need to roll the ball depends on the sensor and the firmware's sensitivity settings. Changing `motion-threshold-counts` leaves the pointer speed unchanged.
+
+Setting `motion-threshold-counts` to 0 removes the distance requirement. Even slight movement can then activate AML, but pointer movement reports with only zero values won't activate it on their own. The guard after a keypress still applies.
+
+### Example configuration
+
+Set the movement threshold in the `&zip_typing_aware_aml` block. To change the timeout, edit the second argument in the input listener's existing `<&zip_typing_aware_aml 1 30000>` entry.
+
+For example, suppose you want to make AML a little harder to activate and have it time out after 10 seconds. First, raise the threshold.
+
+```dts
+&zip_typing_aware_aml {
+    motion-threshold-counts = <64>;
+};
+```
+
+Then update the timeout in the input listener.
+
+```dts
+<&zip_typing_aware_aml 1 10000>
+```
+
+Settings you leave out keep their default values. I'd leave `motion-window-ms` and `key-press-guard-ms` alone at first. If the threshold and timeout aren't enough, or you want to change which keys exit AML, try the options below.
 
 ### Disable timeout extensions from mouse layer keys
 
-To extend the timeout only through pointer movement, scrolling, or mouse button activity, use the following setting.
+With the default activation settings, use this option to limit timeout extensions to pointer movement, scrolling, and mouse button activity.
 
 ```dts
-&typing_aware_aml {
+&zip_typing_aware_aml {
     /delete-property/ extend-on-mouse-layer-key;
 };
 ```
 
-This setting leaves the activation and exit conditions unchanged.
+This leaves the activation and exit conditions unchanged.
 
 ### Customize which keys exit AML
 
-By default, letters, number row keys, numeric keypad keys, language keys (LANG1–LANG5), and arrow keys exit AML. You can change these groups to suit how you use your keyboard.
+Use `exit-mode` to choose how keys exit AML. You can use keycodes (the default) or physical key positions, or turn off key-based exit altogether.
+
+In position mode, use `excluded-positions` to list the key positions that **won't trigger an exit**, just as you would with ZMK's built-in AML. With at least one position listed, pressing a key at any other position exits AML. See ZMK's [Temporary Layer Input Processor](https://v0-3-branch.zmk.dev/docs/keymaps/input-processors/temp-layer#user-properties) documentation.
+
+```dts
+&zip_typing_aware_aml {
+    exit-mode = "position";
+    excluded-positions = <18 19 20>;
+};
+```
+
+The numbers are examples. Use the actual positions in your layout. If you leave the list empty or omit it, no position will trigger an exit.
+
+To turn off key-based exit, set `exit-mode = "none";`. This requires a positive timeout.
+
+#### Keycode mode
+
+By default, letters, number row digits, numeric keypad digits, language keys (LANG1–LANG5), and arrow keys exit AML. You can customize these groups to suit your typing habits.
 
 #### Disable exit key groups
 
 For example, if you don't want the arrow keys to exit AML, disable `exit-arrows` with `/delete-property/`.
 
 ```dts
-&typing_aware_aml {
-    layer = <1>;
+&zip_typing_aware_aml {
     /delete-property/ exit-arrows;
 };
 ```
 
-`/delete-property/` lets you disable part of the included preset without editing the module itself.  
-You can disable other groups the same way.
+`/delete-property/` lets you disable part of the included preset without editing the module itself. You can disable other groups the same way.
 
 | Keys to remove from the exit rules | Add this line |
 | --- | --- |
 | Letter keys | `/delete-property/ exit-alpha;` |
-| Number row keys | `/delete-property/ exit-number-row;` |
-| Numeric keypad keys | `/delete-property/ exit-keypad;` |
+| Number row digits | `/delete-property/ exit-number-row;` |
+| Numeric keypad digits | `/delete-property/ exit-keypad-digits;` |
 | Arrow keys | `/delete-property/ exit-arrows;` |
 | Language keys | `/delete-property/ exit-language;` |
 | Indirect language key input | `/delete-property/ exit-language-indirect;` |
 
-Disabling `exit-language` excludes both directly assigned language keys and LANG input from tap actions, macros, and similar behaviors. Disabling only `exit-language-indirect` keeps directly assigned LANG keys as exit keys.
+Disabling `exit-language` excludes both directly assigned language keys and LANG input from tap actions, macros, and similar behaviors. If you disable only `exit-language-indirect`, directly assigned LANG keys will still exit AML.
 
 To enable a group again, remove its `/delete-property/` line.
 
 #### Add symbol keys
 
-Symbols are not exit keys by default, but you can add individual keys with `exit-symbols`.  
-If you often start typing with a slash (`/`) or hyphen (`-`), for example when coding or entering commands, you can configure them like this:
+Symbols don't exit AML by default. You can add individual keys with `exit-extra-keycodes`. For example, if you often start typing with a slash (`/`) or hyphen (`-`) when writing code or entering commands, try this setting.
 
 ```dts
 #include <dt-bindings/zmk/keys.h>
 
-&typing_aware_aml {
-    layer = <1>;
-    exit-symbols = <SLASH MINUS>;
+&zip_typing_aware_aml {
+    exit-extra-keycodes = <SLASH MINUS>;
 };
 ```
 
-Separate multiple keycodes with spaces.  
-Use the ZMK keycodes assigned in your keymap, rather than the characters that appear on screen.  
-See ZMK's official [List of Keycodes](https://zmk.dev/docs/keymaps/list-of-keycodes) for reference.
+Separate multiple keycodes with spaces. Use the ZMK keycodes assigned in your keymap. The characters you see on screen may differ. See ZMK's official [List of Keycodes](https://zmk.dev/docs/keymaps/list-of-keycodes) for reference.
 
 #### Language keys
 
-Directly assigned language keys, such as `&kp LANG1` and `&kp LANG2`, exit AML by default. The group covers LANG1–LANG5 without modifiers. LANG6–LANG9 and the INT keycodes are not included in the default language group.  
-With hold-tap bindings such as `&lt 3 LANG1` and `&mt LCTRL LANG2`, tapping also exits AML if it sends LANG1–LANG5. LANG input from macros, combos, and similar behaviors that use the standard ZMK key behavior (`&kp`) is also included.
+Directly assigned language keys such as `&kp LANG1` and `&kp LANG2` exit AML by default. The group covers LANG1–LANG5 without modifiers. It excludes LANG6–LANG9 and the INT keycodes.
 
-If you do not want indirect LANG input to exit AML, disable `exit-language-indirect`. For macros, the exit decision is made when LANG is actually sent.
+With hold-tap bindings such as `&lt 3 LANG1` and `&mt LCTRL LANG2`, tapping also exits AML if it sends LANG1–LANG5. This also works with macros, combos, and similar behaviors that send these keycodes through ZMK's standard key press behavior (`&kp`).
+
+If you don't want indirect LANG input to exit AML, disable `exit-language-indirect`. For macros, the module checks whether to exit when the macro actually sends the LANG keycode.
 
 #### Combine settings
 
-You can combine the options shown above. For example, suppose you want to:
+You can combine several settings. Here's an example with four changes.
 
 - Make AML a little harder to activate.
 - Set the timeout to 10 seconds.
 - Prevent arrow keys from exiting AML.
 - Add `/` and `-` as exit keys.
 
-Use the following configuration:
+Start with these settings on the node.
 
 ```dts
 #include <dt-bindings/zmk/keys.h>
 
-&typing_aware_aml {
-    layer = <1>;
-    start-counts = <64>;
-    timeout-ms = <10000>;
+&zip_typing_aware_aml {
+    motion-threshold-counts = <64>;
     /delete-property/ exit-arrows;
-    exit-symbols = <SLASH MINUS>;
+    exit-extra-keycodes = <SLASH MINUS>;
 };
 ```
 
-Set `layer` to your own mouse layer number. Settings not specified retain their defaults.  
-After making changes, rebuild and flash your firmware.
+Then change the second argument in the input listener to set the timeout.
 
-#### Notes on exit keys
+```dts
+<&zip_typing_aware_aml 1 10000>
+```
 
-The module checks the keycode and any modifiers when a key binding resolves directly to `&kp`, or when supported indirect LANG input is enabled.  
-A transparent binding (`&trans`) works too, as long as it ultimately resolves to `&kp` with a keycode configured to exit AML.
+Use your own mouse layer number for the first argument. Settings you leave out keep their default values. After making changes, rebuild and flash your firmware.
 
-Even a key configured to exit AML will not do so in these cases:
+#### Notes on exit keys in keycode mode
+
+The module checks the keycode together with any modifiers. A transparent binding (`&trans`) works too, as long as it ultimately resolves to `&kp` with a keycode configured to exit AML.
+
+Even a key configured to exit AML won't do so in the following cases.
 
 - Combinations with Ctrl, Alt, or GUI (Windows/Command).
-- Shift + number keys, Shift + symbol keys, or Shift + language keys.
-- Key output from macros or combos (except LANG1–LANG5 when `exit-language-indirect` is enabled).
-- Key output from hold-tap behaviors (such as mod-tap or layer-tap), with the same exception.
+- Shift with a digit, symbol, or language key.
+- Key output from macros or combos, except LANG1–LANG5 when indirect language input is enabled.
+- Key output from hold-tap behaviors (such as mod-tap or layer-tap), with the same LANG exception.
 
-However, in special configurations such as Lazy Sticky Key, modifiers can be applied after the exit check, so modified LANG input may still exit AML.
+In some configurations, such as Lazy Sticky Key, a modifier can take effect after the exit check. In that case, a modified LANG keypress may still exit AML.
 
-For example, Ctrl+A (Select All) won't exit AML. This helps prevent keyboard shortcuts from unintentionally deactivating the mouse layer.  
-Use unmodified keyboard keycodes for `exit-symbols`. Keycodes that include a modifier, such as `LS(N1)`, and consumer controls such as volume keys are not supported.  
-To keep configuration simple, letters, the number row, the numeric keypad, arrows, and language keys (LANG1–LANG5) can be enabled or disabled as groups. Individual keys within these groups cannot be configured separately. For example, disabling `exit-alpha` and adding `A` to `exit-symbols` won't re-enable A individually.  
-Because the module uses HID keycodes to determine whether to exit AML, the decision does not depend on the keyboard layout selected in the OS or the state of Num Lock.  
-The module only deactivates mouse layers that it activated automatically. If you hold the mouse layer manually (for example, with `&mo`), typing will not deactivate that layer.
+For example, Ctrl+A (Select All) normally leaves AML active. This helps prevent shortcuts from turning off the mouse layer unexpectedly.
+
+Use unmodified keyboard keycodes for `exit-extra-keycodes`. Codes that include a modifier, such as `LS(N1)`, and consumer controls such as volume keys aren't supported.
+
+To keep the settings simple, letters, number row digits, numeric keypad digits, arrows, and language keys (LANG1–LANG5) each have a group setting. You can't override that setting for an individual key. For example, disabling `exit-alpha` and adding `A` to `exit-extra-keycodes` won't re-enable A on its own.
+
+Because the module uses HID keycodes, the decision to exit is independent of your operating system's keyboard layout and the state of Num Lock.
+
+The module only turns off a mouse layer it activated automatically. If you activate the layer manually (for example, with `&mo`), typing leaves it active.
 
 ## Using AML with other input processors
 
-If you already use coordinate transformations, sensitivity scaling, or scroll layers, keep those settings and add `&typing_aware_aml` to the existing input processing.  
-The example below combines sensitivity scaling, a scroll layer, and mouse keys. Regular pointer movement is scaled by 1.5, while layer 4 converts movement into scrolling and scales it to 1/14.
+If you already use coordinate transforms, sensitivity scaling, or a scroll layer, keep those settings and add `<&zip_typing_aware_aml 1 30000>` to your existing input processing.
+
+This example combines sensitivity scaling, a scroll layer, and mouse keys. It multiplies normal pointer movement by 1.5. On layer 4, it converts movement to scrolling, then scales the scroll amount to 1/14 of its original value.
 
 ```dts
 #include <input/processors.dtsi>
 
 &trackpad_listener {
     input-processors = <&zip_xy_scaler 3 2>,
-                       <&typing_aware_aml>;
+                       <&zip_typing_aware_aml 1 30000>;
 
     scroll {
         layers = <4>;
         input-processors = <&zip_xy_to_scroll_mapper>,
                            <&zip_scroll_scaler 1 14>,
-                           <&typing_aware_aml>;
+                           <&zip_typing_aware_aml 1 30000>;
     };
 };
 
 &mkp_input_listener {
-    input-processors = <&typing_aware_aml>;
+    input-processors = <&zip_typing_aware_aml 1 30000>;
 };
 ```
 
-Adjust the listener name, layer number, and scaling values for your own setup.
+Adjust the listener name, layer numbers, and scaling values to suit your setup.
 
 ### Configuration notes
 
-- **Coordinate transformation and sensitivity scaling:** Add `<&typing_aware_aml>` after the existing processors. If there is already an `input-processors` property, edit its existing list rather than replacing your other processors.
-- **Scrolling:** If you have a scroll-specific child node, add AML after its conversion and scaling processors as well. Do not add it twice if the input already reaches the AML processor in the parent node.
-- **Mouse buttons:** Make sure both press and release events reach the module. No extra configuration is needed if they're already detected through the same input path as the pointer.
+- **Coordinate transforms and sensitivity scaling.** If you put Typing-Aware AML after the scaler, changing the pointer speed also changes how easily AML activates. Put it before the scaler to adjust pointer speed and the distance you need to roll the ball independently.
+- **Scrolling.** If you have a child node for scrolling, convert movement to scrolling before passing it to Typing-Aware AML. With the default settings, this keeps scrolling alone from activating AML. If the input already reaches Typing-Aware AML in the parent node, don't add it again in the child.
+- **Mouse buttons.** Make sure both button presses and releases reach the module. No extra configuration is needed if they already reach it through the same input path as the pointer.
 
-If you also use the standard `&msc` mouse-key behavior for scrolling, add Typing-Aware AML to `&msc_input_listener` as well. If there are no other processors, it will look like this:
+If you use the standard `&msc` mouse key behavior to scroll, also add Typing-Aware AML to `&msc_input_listener`. Here's an example with no other processors.
 
 ```dts
-&msc_input_listener { input-processors = <&typing_aware_aml>; };
+&msc_input_listener { input-processors = <&zip_typing_aware_aml 1 30000>; };
 ```
 
-Use **only one active configuration node** and reference the same `&typing_aware_aml` from each input path. A single pointer input stream is assumed. Mouse buttons 1–5 are supported; setups where multiple devices send the same button number are not covered.
+**Enable only one configuration node.** Multiple input paths can use that same node. Reference the same `&zip_typing_aware_aml` with the same layer number and timeout on every path. If the arguments differ, the build will fail.
 
-For more information about input processing, see ZMK's official [Input Processor Usage](https://zmk.dev/docs/keymaps/input-processors/usage) guide.
+The module expects one pointer input stream and supports mouse buttons 1–5. I've also tested multiple input paths using the same button number in simulation.
+
+For details, see ZMK's official [Input Processor Usage](https://zmk.dev/docs/keymaps/input-processors/usage) guide.
 
 ## Troubleshooting
 
-If the module doesn't work as expected, check the following:
+If the module doesn't work as expected, check these points first.
 
 - Is the mouse layer number correct?
 - Is an old AML processor still active?
 - Have you configured the correct input listener?
 - Have you accidentally overwritten other input processors, such as coordinate transforms or sensitivity scaling?
-- Does `layer` specify an existing non-zero layer, and are `start-counts`, `window-ms`, and `timeout-ms` positive integers?
-- Do mouse button and wheel events reach the module through their appropriate input paths?
-- Does the key used to exit AML resolve directly to `&kp` while the mouse layer is active (except for indirect LANG input)?
-- If you use language keys through tap actions or macros, are both `exit-language` and `exit-language-indirect` enabled?
-- If a keypress does not extend the timeout, is the action assigned directly to the mouse layer, and is `extend-on-mouse-layer-key` enabled?
+- In `<&zip_typing_aware_aml 1 30000>`, is the first number your mouse layer number (other than 0) and the second your timeout? Do both numbers match across all references?
+- Do mouse button and wheel events reach the module through their respective input paths?
+- In keycode mode, does your exit key resolve to `&kp` while the mouse layer is active? This includes `&kp` inherited from another layer through `&trans`. By default, LANG input from taps and macros also counts.
+- In position mode, check `excluded-positions` against [ZMK's documentation](https://v0-3-branch.zmk.dev/docs/keymaps/input-processors/temp-layer#user-properties).
+- If you use language keys through taps or macros, are both `exit-language` and `exit-language-indirect` enabled?
+- If a keypress doesn't extend the timeout, is the action assigned directly to the mouse layer, and is `extend-on-mouse-layer-key` enabled?
 
-If you use a custom sensor or input processing setup, also see [Development notes](DEVELOPMENT.md).  
-For general help with ZMK configuration, building, and flashing, see ZMK's official [Troubleshooting](https://zmk.dev/docs/troubleshooting) guide.
+If you use a custom sensor or input processing setup, see the [development notes](DEVELOPMENT.md). For general help with ZMK configuration, building, and flashing, see ZMK's [Troubleshooting](https://zmk.dev/docs/troubleshooting) guide.
+
+**Build errors and warnings**
+
+If you see `Typing-Aware AML:` in the build log, look for the message that follows it in the table below.
+
+| Message after `Typing-Aware AML:` | What to check |
+| --- | --- |
+| ① `enable only one independent detector`<br>② `enable CONFIG_ZMK_POINTING=y`<br>③ `add a reference on an enabled central input listener`<br>④ `check the selected layout and matrix length` | ① More than one configuration node is enabled. Enable just one.<br>② Pointing is disabled. Add `CONFIG_ZMK_POINTING=y` to your `.conf` file.<br>③ No active input path references the module. Add it to `input-processors` on an enabled input listener (on the central half for a split keyboard).<br>④ The layout doesn't match the number of key positions ZMK expects. Check the selected layout and matrix configuration. |
+| `different reference arguments; use the same layer and timeout everywhere` | The arguments differ across input paths. Use the same layer number and timeout everywhere. |
+| `set layer to 1..1` (example)<br>`set excluded-positions to indices 0..3` (example)<br>`set timeout to 0..2147483647`<br>`set motion-window-ms to 1..2147483647`<br>`set key-press-guard-ms to 0..2147483647`<br>`set motion-threshold-counts to 0..2147483647` | A value is out of range. Use an integer within the range shown in your log. The upper limits for `layer` (first argument) and `excluded-positions` depend on the number of layers and key positions, respectively. `timeout` is the second argument. |
+| `use plain keyboard codes 0x70004..0x700a4 or 0x700b0..0x700dd in exit-extra-keycodes` | An entry in `exit-extra-keycodes` is invalid. Use an unmodified keyboard keycode in one of the ranges shown. |
+| `no automatic exit; set a positive timeout or enable an effective key exit` | The timeout is 0 and no key can exit AML. Set the second argument to a positive integer or configure an effective key exit. |
+| **Warning**<br>`selected key exit is ineffective; configure it or select none for timeout only` | The selected mode has no effective exit keys. Check your exit settings. If you want to use only the timeout, set `exit-mode = "none";`. |
+
+If AML stays active after a drag, release all mouse buttons and press an exit key. If the module still treats a button as held, save your work and restart the keyboard.
 
 ### Reverting to your previous setup
 
@@ -390,35 +458,28 @@ Flash the firmware you backed up before installation, or revert your changes to 
 
 ### Reporting issues
 
-If you find a bug or unexpected behavior in the module itself, I'd appreciate a report through GitHub Issues.  
-Please include your keyboard, ZMK version, relevant configuration, and a description of what happened.  
-This is a personal project. I cannot guarantee support for every custom setup or keymap, or a response or fix for every report.
+If you find a bug or unexpected behavior in the module itself, I'd appreciate a report through GitHub Issues. Please include your keyboard, ZMK version, relevant configuration, and a description of what happened.
+
+This is a personal project. I can't guarantee support for every setup or keymap, or a response or fix for every report.
 
 ## Compatibility and testing
 
-Here is what has been tested so far.
-
-| Environment | Testing |
+| Environment | What I tested |
 | --- | --- |
-| Stock [ZMK v0.3.0](https://github.com/zmkfirmware/zmk/tree/edf5c0814fd3ea202e43aad2d68fd32e882a518c) (`edf5c08`) | Built for the left half of a Corne (`corne_left`, `nice_nano_v2`) and a standalone Reviung41 (`reviung41`, `nice_nano_v2`). Input handling was simulated on the host. No physical hardware testing on stock ZMK. |
-| [ZEN](https://github.com/E24-GH/zen-keyboard) right half (PMW3610, central) with [E24-GH/zmk v0.3-zen](https://github.com/E24-GH/zmk/tree/30849c7b14982f376210afe6b02a539008591fbf) (`30849c7`) | Tested `d57b156`, `8af1c20`, and the revision supporting indirect LANG input (`5ce95e4`) on hardware with ZEN-specific integration code and no changes to the module itself. See below for the checks performed on each revision. |
-| Other keyboards or ZMK versions | Not tested. |
+| Stock [ZMK v0.3.0](https://github.com/zmkfirmware/zmk/tree/edf5c0814fd3ea202e43aad2d68fd32e882a518c) (`edf5c08`) | I built six configurations across the Corne and Reviung41 and ran simulations on the host and in the stock ZMK simulator. I haven't tested stock ZMK on hardware. |
+| [ZEN](https://github.com/E24-GH/zen-keyboard) right half (PMW3610, central) with [E24-GH/zmk v0.3-zen](https://github.com/E24-GH/zmk/tree/30849c7b14982f376210afe6b02a539008591fbf) (`30849c7`) | I tested the latest version on hardware with custom integration code on the ZEN side. The module itself was unchanged. See below for the checks I ran. |
+| Other keyboards or ZMK versions | Untested. |
 
-On ZEN with the earlier revision (`d57b156`), I verified exit behavior for letters, numbers, and arrow keys, the 30-second timeout, keeping the layer active while dragging, and Bluetooth reconnection. Tab switching, custom vertical and horizontal scroll bindings, 3× pointer speed, and the special exit handling for tap actions on Japanese language-switching keys (kana/eisu) are implemented on the ZEN side.
+On ZEN, I verified that pressing a language key exits AML and that mouse activity keeps it active. I also confirmed that AML stays active throughout a drag and times out after I release the button and leave the keyboard and pointer idle.
 
-On ZEN with the revision supporting timeout extension on mouse-layer keypresses (`8af1c20`), I verified two things on hardware. Switching browser tabs extended the timeout, and after about 30 seconds of inactivity following the last tab switch, AML deactivated and normal typing resumed.
+This module relies on internal ZMK functions and may not work correctly with other ZMK versions. It assumes that input is processed in a thread. Avoid combining it with other modules that wrap the same internal ZMK functions. Avoid link-time optimization (LTO) and changing key bindings while keys are held.
 
-The module's handling of directly assigned `LANG1` through `LANG5` as exit keys, introduced in `b1b9c68`, has been checked with builds and simulations only. I have not verified it on hardware.
-
-The revision supporting indirect LANG input (`5ce95e4`) was built in four stock ZMK configurations and for the ZEN right half with the option enabled and disabled. Host simulations were also performed. With the ZEN-specific tap exit handling removed, I verified on hardware that tapping a LANG key exits AML when `exit-language-indirect` is enabled, but does not exit AML when it is disabled.
-
-This module relies on internal ZMK functions and may not work correctly with other ZMK versions.  
-It assumes input is processed in a thread context. Avoid combining this module with other modules that wrap the same internal ZMK functions. Do not enable link-time optimization (LTO) or change key bindings while keys are held.
-
-Compatibility with every keyboard and environment is not guaranteed.
+I can't guarantee compatibility with every keyboard or setup.
 
 ## License
 
-Typing-Aware AML is provided under the [MIT License](LICENSE).  
-For ZMK copyright notices and permission notices, see [ZMK-MIT.txt](ZMK-MIT.txt) (2020) and [ZMK-2024-MIT.txt](ZMK-2024-MIT.txt) (2024). Referenced source code and dependencies are documented in [PROVENANCE.md](PROVENANCE.md).  
-This license applies to this module. When distributing firmware that incorporates it, check the licenses of the other components as well.
+Typing-Aware AML is available under the [MIT License](LICENSE).
+
+For ZMK copyright and permission notices, see [ZMK-MIT.txt](ZMK-MIT.txt) (2020) and [ZMK-2024-MIT.txt](ZMK-2024-MIT.txt) (2024). See [PROVENANCE.md](PROVENANCE.md) for the source references and dependencies.
+
+This license applies to the module. If you distribute firmware that includes it, check the licenses of the other components as well.
