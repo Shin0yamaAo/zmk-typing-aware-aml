@@ -68,10 +68,10 @@ AML がタイムアウトするのを待ったり、レイヤーを切り替え�
 ```yaml
 - name: zmk-typing-aware-aml
   url: https://github.com/Shin0yamaAo/zmk-typing-aware-aml
-  revision: "<公開版の確定後に指定>"
+  revision: "7349379aa5bc2b204cca0222874f67642ae4f85d"
 ```
 
-`revision` は仮の記載です。公開版の確定後に、動作確認に使用したモジュールの版を指定します。
+`revision` には、動作確認に使用したモジュールのコミットを指定しています。
 
 ### 2. 初期設定を読み込む
 
@@ -486,5 +486,5 @@ ZEN では、言語切り替えキーによる解除、マウス操作による 
 ## ライセンス
 
 Typing-Aware AML は [MIT License](LICENSE) で提供しています。  
-ZMK に関する著作権表示と許諾文は [ZMK-MIT.txt](ZMK-MIT.txt)（2020年）と [ZMK-2024-MIT.txt](ZMK-2024-MIT.txt)（2024年）をご覧ください。参照したソースと依存関係は [PROVENANCE.md](PROVENANCE.ja.md) に記載しています。  
+ZMK に関する著作権表示と許諾文は [ZMK-MIT.txt](ZMK-MIT.txt)（2020年）と [ZMK-2024-MIT.txt](ZMK-2024-MIT.txt)（2024年）をご覧ください。参照したソースと依存関係は [PROVENANCE.ja.md](PROVENANCE.ja.md) に記載しています。  
 このライセンスは本モジュールに適用されます。組み込み先のファームウェアを配布する際は、ほかの構成要素のライセンスも確認してください。

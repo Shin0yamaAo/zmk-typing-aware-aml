@@ -63,14 +63,14 @@ See [Compatibility and testing](#compatibility-and-testing) for details on stock
 
 ### 1. Add the module
 
-**The `revision` below is a placeholder.** I'll fill in the tested module revision once the release is finalized. The placeholder won't work with `west update`.
+The `revision` below pins the module to the commit I tested.
 
 Add this entry to `manifest.projects` in `config/west.yml`, matching the indentation of the other entries under `projects:`.
 
 ```yaml
 - name: zmk-typing-aware-aml
   url: https://github.com/Shin0yamaAo/zmk-typing-aware-aml
-  revision: "<tested revision pending release>"
+  revision: "7349379aa5bc2b204cca0222874f67642ae4f85d"
 ```
 
 ### 2. Load the default settings
