@@ -464,11 +464,18 @@ This is a personal project. I can't guarantee support for every setup or keymap,
 
 ## Compatibility and testing
 
+For roBa, moNa2 v2, and torabo-tsuki LP, I tested configurations based on their published firmware using stock [ZMK v0.3.0](https://github.com/zmkfirmware/zmk/tree/edf5c0814fd3ea202e43aad2d68fd32e882a518c) (`edf5c08`) and Typing-Aware AML v0.1.0.
+
 | Environment | What I tested |
 | --- | --- |
-| Stock [ZMK v0.3.0](https://github.com/zmkfirmware/zmk/tree/edf5c0814fd3ea202e43aad2d68fd32e882a518c) (`edf5c08`) | I built six configurations across the Corne and Reviung41 and ran simulations on the host and in the stock ZMK simulator. I haven't tested stock ZMK on hardware. |
-| [ZEN](https://github.com/E24-GH/zen-keyboard) right half (PMW3610, central) with [E24-GH/zmk v0.3-zen](https://github.com/E24-GH/zmk/tree/30849c7b14982f376210afe6b02a539008591fbf) (`30849c7`) | I tested the latest version on hardware with custom integration code on the ZEN side. The module itself was unchanged. See below for the checks I ran. |
+| [roBa](https://github.com/kumamuk-git/zmk-config-roBa/tree/01ba7ebb90a80aa2c0b394941b662af56f39ca9b) (PMW3610, right half as central) | I disabled the driver's built-in AML, built firmware for both halves with TAAML, and ran host simulations. Not tested on hardware. |
+| [moNa2 v2](https://github.com/sayu-hub/zmk-config-moNa2-v2/tree/20abb82a30fc7775f627bbd49c05b1624e137e93) (PMW3610, right half as central, configuration before the move to DYA Studio) | I built firmware for both halves and ran host simulations targeting mouse layer 5. Not tested on hardware or with the DYA Studio configuration. |
+| [torabo-tsuki LP](https://github.com/sekigon-gonnoc/zmk-keyboard-torabo-tsuki-lp/tree/c3dfa3c963456b550845b29cf01f549531a0c05e) (PAW3222, right half as central, single trackball) | I built firmware for both halves and ran host simulations. Not tested on hardware, with the original torabo-tsuki, or with the dual-trackball configuration. |
+| [ZEN](https://github.com/E24-GH/zen-keyboard) right half (PMW3610, central) with [E24-GH/zmk v0.3-zen](https://github.com/E24-GH/zmk/tree/30849c7b14982f376210afe6b02a539008591fbf) (`30849c7`) | I tested on hardware with custom integration code on the ZEN side. The module itself was unchanged. See below for the checks I ran. |
+| Corne and Reviung41 (basic configurations with stock ZMK v0.3.0) | I built six configurations using standard mouse keys and ran simulations on the host and in the stock ZMK simulator. Not tested with a trackball or on hardware. |
 | Other keyboards or ZMK versions | Untested. |
+
+The host simulations for roBa, moNa2 v2, and torabo-tsuki LP use representative inputs based on the respective report formats and keymaps. They do not emulate the actual sensors or the entire firmware, and they do not establish hardware compatibility. Depending on your keymap, existing AML implementation, and input processing setup, additional configuration may be needed. When installing TAAML, refer to the keyboard's official configuration and the installation instructions in this README.
 
 On ZEN, I verified that pressing a language key exits AML and that mouse activity keeps it active. I also confirmed that AML stays active throughout a drag and times out after I release the button and leave the keyboard and pointer idle.
 

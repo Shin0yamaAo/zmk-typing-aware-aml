@@ -360,7 +360,9 @@ Use the `ZMK_APP` and `M` values from the example above. Create a separate empty
 
 **What I've tested**
 
-With stock ZMK v0.3.0, I built six configurations across the Corne and Reviung41. I also ran simulations on the host and in the stock ZMK simulator.
+With stock ZMK v0.3.0, I built six basic configurations across the Corne and Reviung41 using standard mouse keys. I also ran simulations on the host and in the stock ZMK simulator.
+
+I also built firmware for both halves of roBa, moNa2 v2 (before the move to DYA Studio), and torabo-tsuki LP, using configurations based on their published firmware with Typing-Aware AML v0.1.0. Host simulations used representative input events from each configuration. These three keyboards have not been tested on hardware.
 
 On ZEN hardware, I verified that keypresses can exit AML, mouse activity keeps it active, it stays active during a drag, and it turns off when the timeout expires.
 
